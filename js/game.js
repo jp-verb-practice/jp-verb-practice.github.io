@@ -1,0 +1,829 @@
+/* ことばの旅人 — the adventure: stage rendering, actors, the falling-word loop, rewards and menus.
+   The core rules are the original game's: ten places, ten correct answers to cross each one,
+   word cards fall from the sky, a missed card costs a heart, and a golden rival waits at the end. */
+(function(){
+'use strict';
+const JV = window.JV, { $, $$, el, escHTML, clamp, lerp, rand, randInt, fmt } = JV;
+const PX = JV.px, R = JV.rig, AN = JV.anim, FX = JV.fx, L = JV.lang, PR = JV.progress, AU = JV.audio, sfx = AU.sfx;
+const G = JV.game = {};
+const LH = 500, SCORE_KEY = 'verbs58FallingScoresV1', NEED = 10;
+/* each journey visits ten of the twenty places, in a fresh order */
+const sceneOf = n => JV.LEVELS[(run && run.scenes) ? run.scenes[n-1] : n];
+const pickScenes = () => { const ids = []; for (let i=1;i<JV.LEVELS.length;i++) ids.push(i); for (let i=ids.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [ids[i], ids[j]] = [ids[j], ids[i]]; } return ids.slice(0, 10); };
+JV.LEVELS.forEach((l, i) => { if (l && !l.amb) l.amb = FX.AMBIENT[i]; });
+/* every place has a second painting at another time of day (night, or morning for the two night scenes); each journey picks at random */
+JV.LEVELS.forEach((l, i) => { if (l && l.img) { l.alt = l.img.replace(/\.webp$/, '-alt.jpg'); l.altTime = (i === 5 || i === 8) ? ['あさ','Morning'] : ['よる','Night']; } });
+const sceneSrc = (sc, alt) => alt && sc.alt ? sc.alt : sc.img;
+const isAlt = n => !!(run && run.alt && run.alt[n-1]);
+const DIFF = { easy:{ jp:'やさしい', en:'Easy', stars:1, mult:1, note:'Half a heart per miss' }, medium:{ jp:'ふつう', en:'Normal', stars:2, mult:1.25, note:'One heart per miss' },
+               hard:{ jp:'むずかしい', en:'Hard', stars:3, mult:1.5, note:'Words fall 20% faster' }, extreme:{ jp:'げきむず', en:'Extreme', stars:4, mult:2, note:'One heart. No mistakes.' } };
+const bi = (jp, en) => `<span class="bi"><b>${jp}</b><small>${en}</small></span>`;
+const stars = n => '<span class="stars">' + '★'.repeat(n) + '</span>';
+G.stars = stars; G.bi = bi; G.DIFF = DIFF;
+DIFF.easy.loot = 1; DIFF.medium.loot = 1.15; DIFF.hard.loot = 1.2; DIFF.extreme.loot = 1.3;   /* harder roads: better odds of rare finds */
+JV.LEVELS[9].start = 0.185;   /* Yokohama: start to the right of the flower planter */
+
+let wrap, stage, canvas, ctx, overlay, promptLayer, hud, deck, input, hubEl;
+let LW = 1180, scale = 1, k = 1, U = 2, T = 0, lastT = 0, mode = 'title';
+const ps = new FX.Particles(), amb = new FX.Particles(), ambAcc = {};
+const timers = []; const after = (sec, fn) => timers.push({ t:T+sec, fn });   // game-clock timers (immune to tab throttling)
+let bgSrc = '';
+let hero = null, boss = null, run = null, shake = 0, bgLevel = -1, floorY = 440, titleLeafAcc = { n:0 };
+
+/* ================= actors ================= */
+class Actor {
+  constructor(charId, loadout, o={}){ this.sprite = new R.Sprite(charId, loadout); this.x = o.x||0; this.y = o.y||0; this.state = 'idle'; this.t0 = T; this.seed = Math.random()*9; this.size = o.size||1; this.flip = !!o.flip; this.acc = {}; this.aura = null; this.vis = true; this.queue = []; }
+  get style(){ return this.sprite.def.move; }
+  set(state, o={}){ this.state = state; this.t0 = T; this.then = o.then || null; this.next = o.next || null; if (o.from != null) { this.fromX = o.from; this.toX = o.to; } this.landed = false; return this; }
+  dashTo(x, then){ this.set('dash', { from:this.x, to:x, then, next:this.rest||'idle' }); }
+  update(dt){
+    const t = T - this.t0, P = this.P = AN.pose(this.state, t, T, this.seed, this.style), dur = AN.DUR[this.state];
+    if (this.state === 'dash' || this.state === 'walkto') {
+      if (this.state === 'walkto') { const d = this.toX - this.x, sp = 170*dt; Object.assign(P, AN.pose('walk', t, T, this.seed, this.style)); if (Math.abs(d) <= sp) { this.x = this.toX; this.finish(); } else this.x += Math.sign(d)*sp; }
+      else { this.x = lerp(this.fromX, this.toX, P.travel); if (P.land && !this.landed) { this.landed = true; ps.dust(this.x, this.y, 7); sfx.land(); if (this.style === 'stomp') shake = Math.max(shake, 5); } }
+    }
+    if (dur && t >= dur && this.state !== 'walkto') this.finish();
+    const aura = this.aura; if (aura && this.vis) FX.aura(aura, ps, this.x, this.y - (this.lift||0), dt, this.state === 'dash', this.acc);
+  }
+  finish(){ const then = this.then; this.then = null; this.state = this.next || this.rest || 'idle'; this.next = null; this.t0 = T; if (then) then(); }
+  draw(c){
+    if (!this.vis || !this.P) return; const P = this.P, u = U*this.size, sc = this.flip ? -1 : 1;
+    const img = this.sprite.draw(P), mt = this.sprite.mount(P), lift = mt ? mt.lift*u : 0, up = this.lift||0, dx = Math.round(this.x*k)/k, dy = Math.round((this.y - up + P.oy*u)*k)/k;
+    c.fillStyle = 'rgba(20,16,36,.28)'; const sw = (13 - Math.min(7, (-P.oy + up/u)*0.4))*u; c.beginPath(); c.ellipse(dx, this.y+u, sw, u*2.2, 0, 0, 7); c.fill();
+    const blit = (ox, alpha) => { c.save(); c.globalAlpha = alpha; c.translate(dx+ox, dy); c.rotate((P.rot||0)*sc); c.scale((P.sx||1)*sc, P.sy||1); const put = () => { if (mt) c.drawImage(mt.canvas, -PX.CX*u, -PX.GY*u, PX.FW*u, PX.FH*u); c.drawImage(img, -PX.CX*u, -PX.GY*u - lift, PX.FW*u, PX.FH*u); };
+      if (alpha === 1 && this.glow) FX.glow(c, this.glow, T, 5.5*u*k, put); put(); c.restore(); };
+    if (this.style === 'blur' && this.state === 'dash' && P.travel > 0.05 && P.travel < 1) { blit(-46*sc, 0.18); blit(-24*sc, 0.36); }
+    blit(0, 1);
+  }
+}
+G.Actor = Actor;
+function makeHero(){ const id = PR.char(), lo = PR.loadout(id), a = new Actor(id, lo, { x:hero ? hero.x : 120, y:floorY }); a.aura = JV.items.auraOf(a.sprite.L, a.sprite.def); a.glow = PR.glowOf(id); return a; }
+G.refreshHero = () => { if (!hero) return; const x = hero.x, st = hero.state, t0 = hero.t0, fl = hero.flip, up = hero.lift; hero = makeHero(); hero.x = x; hero.y = floorY; hero.state = st === 'dash' ? 'idle' : st; hero.t0 = t0; hero.flip = fl; hero.lift = up; };
+G.heroAura = a => { const Lr = a.sprite.L; return (Lr.fx && Lr.fx.fx) || (Lr.hand && Lr.hand.aura) || (Lr.back && Lr.back.aura) || a.sprite.def.aura || null; };
+
+/* ================= stage layout + render loop ================= */
+/* the height the controls really need. On phones the controls stretch to fill the screen, so their own height cannot be used: that fed back into the stage size and shrank it on every pass. */
+function deckNatural(){ const t = deck.getBoundingClientRect().top; let b = t; for (const c of deck.children) { if (c.offsetHeight) b = Math.max(b, c.getBoundingClientRect().bottom); } return Math.ceil(b - t + (parseFloat(getComputedStyle(deck).paddingBottom) || 0)); }
+function layout(){
+  if (!wrap || wrap.offsetParent === null) return;
+  const card = $('#gameCard'), theatre = card.classList.contains('theatre'), menu = wrap.classList.contains('menu');
+  let W = wrap.clientWidth, W0 = 0; if (W < 20) return;
+  let H;
+  if (theatre) { card.style.maxWidth = ''; const cs = getComputedStyle(card), side = cs.flexDirection === 'row';   /* landscape phone: stage on the left, controls on the right */
+    H = Math.max(160, window.innerHeight - (side ? 0 : deckNatural()) - (parseFloat(cs.paddingTop)||0) - (parseFloat(cs.paddingBottom)||0) - 4); const a = W < 820 ? clamp(W/H, 1.05, 2.36) : 2.36; LW = Math.round(LH*a); scale = Math.min(W/LW, H/LH); H = Math.min(H, LH*scale); }
+  else { card.style.maxWidth = ''; let W1 = wrap.clientWidth; const a = clamp(W1/330, 1.3, 2.36); LW = Math.round(LH*a); scale = W1/LW; H = LH*scale;
+    const room = window.innerHeight - (wrap.getBoundingClientRect().top + window.scrollY) - deck.offsetHeight - 14;   /* keep stage + controls on one screen */
+    if (H > room && room > 230 && W1 > 700) { card.style.maxWidth = Math.round(room*LW/LH) + 'px'; W1 = wrap.clientWidth; scale = W1/LW; H = LH*scale; }
+    W0 = W1; if (menu && !(room > 230 && W1 > 700)) { const need = Math.min(overlay.scrollHeight+8, window.innerHeight*0.86); if (need > H) { H = need; scale = Math.max(scale, H/LH); } } }
+  if (W0) W = W0;
+  wrap.style.height = Math.round(H)+'px';
+  stage.classList.toggle('narrow', LW < 900); stage.classList.toggle('tiny', LW < 640);
+  stage.style.width = LW+'px'; stage.style.transform = `translate(${(W-LW*scale)/2}px, ${(H-LH*scale)/2}px) scale(${scale})`;
+  const dpr = Math.min(window.devicePixelRatio||1, 3); k = scale*dpr;
+  const cw = Math.round(LW*k), chh = Math.round(LH*k); if (canvas.width !== cw || canvas.height !== chh) { canvas.width = cw; canvas.height = chh; }
+  const upx = Math.max(1, Math.round(2.2*k)); U = upx/k;
+  computeFloor();
+  if (mode === 'title' && hero && hero.state !== 'dash') { if (tm.moved) { const b = titleBounds(); hero.x = clamp(hero.x, b[0], b[1]); } else hero.x = titleX(); }
+}
+/* on a narrow phone the stage is cropped at the sides: keep the title hero inside the part you can see */
+const titleX = () => { const vis = Math.min(LW, wrap.clientWidth/scale); return (LW - vis)/2 + Math.max(74, vis*0.2); };
+function computeFloor(){
+  const lvl = mode === 'title' || mode === 'setup' ? 0 : (run ? run.level : 0);
+  if (!lvl) { floorY = LH - 95*Math.max(LW/1279, LH/720); }   /* the title painting is anchored to its bottom edge, so the stone path is always under the hero's feet */
+  else { const sc = sceneOf(lvl); if (sc.proc) floorY = LH - sc.bottom; else { const s = Math.max(LW/1672, LH/941), crop = (941*s - LH)/2; floorY = LH - ((82 + sc.bottom)/0.7057*s - crop); } }
+  if (hero) hero.y = floorY; if (boss) boss.y = floorY;
+}
+function setBg(level){
+  const sc = level ? sceneOf(level) : null, src = sc ? sceneSrc(sc, isAlt(level)) : 'assets/scenes/game-title-bg.jpg', a = $('#bgA'), b = $('#bgB');
+  if (level === bgLevel && src === bgSrc) return; bgLevel = level; bgSrc = src;
+  const front = a.classList.contains('show') ? a : b, back = front === a ? b : a;
+  back.classList.toggle('pix', !!(sc && sc.proc)); back.classList.toggle('low', !level);
+  back.onload = () => { back.classList.add('show'); front.classList.remove('show'); }; back.src = src; if (back.complete) back.onload();
+  amb.clear(); computeFloor();
+}
+function loop(now){ requestAnimationFrame(loop); frame(now); }
+function frame(now){
+  const tt = now/1000, dt = Math.max(0, Math.min(0.05, tt - lastT || 0.016)); lastT = tt; T += dt;
+  if (!canvas || wrap.offsetParent === null || $('#gameCard').classList.contains('in-hub')) return;
+  for (let i=timers.length-1; i>=0; i--) if (timers[i].t <= T) { const f = timers[i].fn; timers.splice(i,1); f(); }
+  if (mode === 'playing') stepGame(dt); else stepTitle(dt);
+  if (hero) hero.update(dt); if (boss) boss.update(dt); stepPet(dt);
+  const still = PR.settings().reduceMotion;
+  if (!still) { if (bgLevel > 0) ambientAll(dt); else { titleLeafAcc.n += dt; while (titleLeafAcc.n > 0.42) { titleLeafAcc.n -= 0.42; amb.add({ x:Math.random()*LW*1.15, y:-24, vx:-18-Math.random()*34, vy:24+Math.random()*26, wob:52, wobF:1.6+Math.random()*0.9, ph:Math.random()*6, ttl:8+Math.random()*5, col:rand(['#e8482a','#f0702c','#f79a3a','#ffc94f','#c93a2a']), shape:'leaf', leaf:rand([7,9,9]), spin:2+Math.random()*1.6, size:1, alpha:1 }); } } }
+  amb.update(dt); ps.update(dt);
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,canvas.width,canvas.height); ctx.imageSmoothingEnabled = false;
+  const sx = shake > 0.3 && !still ? (Math.random()-0.5)*shake : 0, sy = shake > 0.3 && !still ? (Math.random()-0.5)*shake : 0; shake *= Math.pow(0.02, dt);
+  ctx.setTransform(k,0,0,k,sx*k,sy*k);
+  amb.draw(ctx, U);
+  if (boss) boss.draw(ctx); if (pet) pet.draw(ctx); if (hero) hero.draw(ctx);
+  ps.draw(ctx, U); drawBolts(dt);
+}
+
+/* ================= the title screen is a little playground: walk about and jump while you decide ================= */
+const tm = { l:false, r:false, air:false, vy:0, target:null, moved:false };
+const titleLive = () => mode === 'title' && !!hero && overlay.classList.contains('title') && wrap.offsetParent !== null && !$('#gameCard').classList.contains('in-hub');
+const titleBounds = () => { const vis = Math.min(LW, wrap.clientWidth/scale); return [(LW - vis)/2 + 44, (LW + vis)/2 - 44]; };
+function titleReset(){ tm.l = tm.r = tm.air = false; tm.vy = 0; tm.target = null; tm.moved = false; if (hero) { hero.flip = false; hero.lift = 0; } }
+function titleJump(){ if (!titleLive() || tm.air) return; tm.air = true; tm.vy = -560; hero.set('jump'); sfx.dash(); }
+function stepTitle(dt){
+  if (!titleLive()) { if (hero && (tm.air || hero.lift || hero.state === 'walk' || hero.state === 'jump')) { tm.air = tm.l = tm.r = false; tm.target = null; hero.lift = 0; if (hero.state === 'walk' || hero.state === 'jump') hero.set(hero.rest || 'idle'); } return; }
+  const [minX, maxX] = titleBounds();
+  let dir = (tm.r ? 1 : 0) - (tm.l ? 1 : 0);
+  if (!dir && tm.target != null) { const d = tm.target - hero.x; if (Math.abs(d) < 5) tm.target = null; else dir = Math.sign(d); }
+  if (dir) { const nx = clamp(hero.x + dir*190*dt, minX, maxX); if (nx === hero.x) tm.target = null; hero.x = nx; hero.flip = dir < 0; tm.moved = true; }
+  if (tm.air) { tm.vy += 1500*dt; hero.lift = Math.max(0, (hero.lift||0) - tm.vy*dt); if (hero.lift <= 0 && tm.vy > 0) { hero.lift = 0; tm.air = false; ps.dust(hero.x, hero.y, 6); sfx.land(); } }
+  const want = tm.air ? 'jump' : dir ? 'walk' : 'idle';
+  if (want !== 'idle') { if (hero.state !== want) hero.set(want); } else if (hero.state === 'walk' || hero.state === 'jump') hero.set('idle');
+}
+function initTitlePlay(){
+  const act = e => { if (e.ctrlKey || e.metaKey || e.altKey) return null; const t = e.target, tag = t && t.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return null;
+    const c = e.code, k = e.key; return c === 'ArrowLeft' || c === 'KeyA' || k === 'ArrowLeft' ? 'l' : c === 'ArrowRight' || c === 'KeyD' || k === 'ArrowRight' ? 'r' : c === 'Space' || c === 'ArrowUp' || c === 'KeyW' || k === ' ' || k === 'ArrowUp' ? 'j' : null; };
+  document.addEventListener('keydown', e => { if (!titleLive()) return; const a = act(e); if (!a) return; e.preventDefault(); if (a === 'j') { if (!e.repeat) titleJump(); } else { tm[a] = true; tm.target = null; } });
+  document.addEventListener('keyup', e => { const a = act(e); if (a === 'l') tm.l = false; else if (a === 'r') tm.r = false; else if (a === 'j' && titleLive()) e.preventDefault(); });
+  window.addEventListener('blur', () => { tm.l = tm.r = false; });
+  /* touch or mouse: tap to the left or right to walk there, tap up high (or on the character) to jump */
+  overlay.addEventListener('pointerdown', e => { if (!titleLive() || e.target.closest('button,a,input,select,.coin-pill')) return;
+    const sr = stage.getBoundingClientRect(), x = (e.clientX - sr.left)/scale, y = (e.clientY - sr.top)/scale, [minX, maxX] = titleBounds();
+    if (y < hero.y - 190 || (Math.abs(x - hero.x) < 36 && y > hero.y - 130)) titleJump(); else tm.target = clamp(x, minX, maxX); });
+}
+/* ================= every character grows: experience, levels and what they learn ================= */
+const lootM = () => DIFF[run.diff].loot * (PR.hasTrait('loot') ? 1.1 : 1);
+function gainXp(n){
+  if (!run || !hero) return; run.xp = (run.xp||0) + n; run.levelXp = (run.levelXp||0) + n; const up = PR.addXp(n); if (!up) return;
+  const tr = PR.TRAITS[up], nm = hero.sprite.def.name; hero.glow = PR.glowOf();
+  sfx.unlock(4); banner('レベル ' + up + '！', (nm.short || nm.en) + ' learned ' + tr.en, 'abil'); ps.confetti(hero.x, hero.y - 70, 44); ps.ring(hero.x, hero.y - 60, '#fff7a8', 150); ps.text(hero.x, hero.y - 165, 'LEVEL UP!', { scale:4, col:'#ffe08a', ttl:1.6 });
+  JV.toast(`⭐ <b>${escHTML(nm.jp)}</b> Lv ${up} — <b>${tr.jp}</b> ${tr.en}: ${escHTML(tr.text)}`, 6500);
+}
+const xpLine = () => { const id = PR.char(), l = PR.charLevel(id), nm = hero.sprite.def.name; return `★ ${escHTML(nm.short || nm.en)} Lv ${l}${l < 10 ? ' · ' + (PR.XP_AT[l+1] - PR.charXp(id)) + ' XP to Lv ' + (l+1) : ' · MAX'}`; };
+
+/* ================= overlays ================= */
+function showOverlay(html, cls=''){ overlay.className = 'overlay show ' + cls; overlay.innerHTML = html; paintArts(); wrap.classList.add('menu'); layout(); overlay.scrollTop = 0; const f = overlay.querySelector('[autofocus]'); if (f) f.focus(); return overlay; }
+function hideOverlay(){ overlay.className = 'overlay'; overlay.innerHTML = ''; wrap.classList.remove('menu'); layout(); }
+const coinPill = () => `<span class="coin-pill" data-coins><i class="koban"></i><b>${fmt(PR.coins())}</b></span>`;
+function syncCoins(){ $$('[data-coins] b').forEach(b => b.textContent = fmt(PR.coins())); }
+G.coinPill = coinPill;
+
+function showTitle(){
+  if (autoTh) { autoTh = false; setTheatre(false); }
+  mode = 'title'; run = null; boss = null; clearPrompt(); setBg(0); hud.classList.add('hidden'); deck.classList.add('idle'); setDeck(false); $('#missFlash').classList.remove('show');
+  if (!hero) hero = makeHero(); else G.refreshHero(); titleReset(); hero.x = titleX(); hero.y = floorY; hero.rest = 'idle'; hero.set('appear', { next:'idle' }); hero.vis = true; spawnPet();
+  AU.context('adventure'); JV.bus.emit('game:state', { running:false });
+  const c = hero.sprite.def;
+  showOverlay(`<div class="title-screen">
+      <div class="title-top">${coinPill()}</div>
+      <h2 class="game-logo">ことばの<ruby>旅人<rt>たびびと</rt></ruby></h2><p class="game-sub">Word Traveler · a Japanese verb adventure</p>
+      <div class="title-menu">
+        <button class="btn gold big" id="tStart" autofocus>${bi('はじめる','Start')}</button>
+        <div class="title-row"><button class="btn menu" id="tShop">${bi('おみせ','Shop')}</button><button class="btn menu" id="tWardrobe">${bi('キャラクター','Character')}</button><button class="btn menu" id="tRecords">${bi('じっせき','Records')}</button></div>
+        <div class="title-row small"><button class="btn secondary sm" id="tBoard">🏆 Leaderboard</button><button class="btn secondary sm" id="tSound">♪ Sound</button></div>
+      </div>
+      <p class="title-credit">An interactive verb adventure by <a href="https://sites.google.com/view/coleshort/" target="_blank" rel="noopener">かつ</a> · ©2026</p></div>`, 'title');
+  $('#tStart').onclick = () => { AU.start(); showSetup(); };
+  $('#tShop').onclick = () => { AU.start(); JV.shop.open('shop'); };
+  $('#tWardrobe').onclick = () => { AU.start(); JV.shop.open('wardrobe'); };
+  $('#tRecords').onclick = () => { AU.start(); JV.shop.open('records'); };
+  $('#tBoard').onclick = () => showLeaderboard(showTitle);
+  $('#tSound').onclick = () => showSound(showTitle);
+  if (!PR.S.seen.welcome) { PR.S.seen.welcome = 1; PR.save(); setTimeout(() => JV.toast(PR.S.seen.migrated ? 'おかえり！ Your unlocked characters came with you — plus 200 小判 to spend.' : 'ようこそ！ Here are 200 小判 to get you started.'), 700); }
+}
+G.showTitle = showTitle;
+
+function showSetup(){
+  mode = 'setup'; let pg = 0;
+  const lists = JV.vocab.listSummaries(), on = (b, f) => { b.classList.toggle('on', !!f); b.setAttribute('aria-pressed', String(!!f)); };
+  const chip = (attr, val, label, extra='') => `<button class="chip" type="button" ${attr}="${val}" ${extra}>${label}</button>`;
+  const groups = [...new Set(JV.packs.list.map(p => p.group))];
+  const packSel = `<select id="setupPack" aria-label="Word pack">${groups.map(gp => `<optgroup label="${escHTML(gp)}">${JV.packs.list.filter(p => p.group === gp).map(p => `<option value="${p.id}">${escHTML(p.jp)} — ${escHTML(p.en)} (${p.rows.length})</option>`).join('')}</optgroup>`).join('')}</select>`;
+  const pages = [
+    ['ことば','Words', `<div class="chips">${chip('data-src','builtin',`どうし <small>Verb Practice · ${JV.VERBS.length}</small>`)}${chip('data-src','pack','かな・かんじ <small>Kana · Grades 1–6</small>')}${chip('data-src','custom','Custom <small>my lists</small>', lists.length ? '' : 'disabled')}</div>
+      ${packSel}${lists.length ? `<select id="setupList" aria-label="Custom list">${lists.map(x => `<option value="${escHTML(x.id)}" ${x.id===JV.vocab.selectedListId()?'selected':''}>${escHTML(x.name)} (${x.count})</option>`).join('')}</select>` : ''}<p class="s-note" id="srcNote"></p>`, ''],
+    ['むき','Direction', `<div class="seg">${chip('data-mode','recall','English → 日本語')}${chip('data-mode','meaning','日本語 → English')}</div><div class="chips">${chip('data-fur','1','ふ Furigana')}</div><p class="s-note">You can flip direction while playing — the level you are on starts again.</p>`, ''],
+    ['どうし','Verbs &amp; forms', `<div class="chips">${[['1','五段 Godan'],['2','一段 Ichidan'],['irr','不規則 Irregular']].map(([v,l]) => chip('data-group',v,l)).join('')}</div><div class="chips">${[['dict','辞書形 Dictionary'],['masu','ます-form'],['te','て-form']].map(([v,l]) => chip('data-form',v,l)).join('')}</div><p class="s-note" id="verbNote"></p>`, 's-verbs'],
+    ['わざ','Special ability', `<div class="chips">${Object.entries(ABIL).map(([id,a]) => chip('data-abil', id, `${abilOpen(id) ? '' : '🔒 '}${a.jp} <small>${a.en}</small>`, abilOpen(id) ? '' : 'disabled')).join('')}</div><p class="s-note" id="abilNote"></p>`, ''],
+    ['むずかしさ','Difficulty', `<div class="diffs">${Object.entries(DIFF).map(([id,d]) => `<button class="diff" type="button" data-diff="${id}"><b>${d.jp}</b><span>${d.en}</span>${stars(d.stars)}<small>${d.note}</small><em>小判 ×${d.mult}${d.loot > 1 ? ' · たから ×' + d.loot : ''}</em></button>`).join('')}</div>`, '']
+  ];
+  showOverlay(`<div class="panel setup2 wiz">
+    <div class="s-head"><span class="s-kicker">ぼうけん · Adventure</span><h3><ruby>旅<rt>たび</rt></ruby>のじゅんび</h3></div>
+    <div class="wiz-row"><button class="pg-arrow" id="wPrev" type="button" aria-label="Previous step">‹</button>
+      <div class="wiz-pages">${pages.map(([jp,en,html,cls], i) => `<section class="s-card ${cls}" data-pg="${i}"><h4><i>${i+1}</i>${jp}<small>${en}</small></h4>${html}</section>`).join('')}</div>
+      <button class="pg-arrow" id="wNext" type="button" aria-label="Next step">›</button></div>
+    <div class="wiz-dots">${pages.map((p, i) => `<button type="button" data-dot="${i}" aria-label="Step ${i+1}: ${p[1].replace('&amp;','and')}"></button>`).join('')}</div>
+    <div class="s-foot"><button class="btn secondary sm" id="sBack" type="button">← もどる</button><button class="btn secondary sm" id="sHelp" type="button">⌨ How to type Japanese</button><span id="setupErr" class="setup-err" aria-live="polite"></span><button class="btn gold big" id="sGo" type="button" autofocus>${bi('しゅっぱつ！','Set off!')}</button></div></div>`, 'dim');
+  const curSrc = () => { const st = PR.settings(); return st.wordsrc === 'pack' && JV.packs.byId[st.pack] ? 'pack' : JV.vocab.gameSource().type; };
+  const show = () => { $$('[data-pg]', overlay).forEach(s => s.classList.toggle('cur', +s.dataset.pg === pg)); $$('[data-dot]', overlay).forEach(d => d.classList.toggle('on', +d.dataset.dot === pg)); $('#wPrev').disabled = pg === 0; $('#wNext').disabled = pg === pages.length-1; };
+  /* everything updates in place — no re-render, so nothing flickers */
+  const sync = () => { const st = PR.settings(), src = curSrc(), verbs = src === 'builtin';
+    $$('[data-src]', overlay).forEach(b => on(b, b.dataset.src === src)); const ls = $('#setupList'), ps = $('#setupPack'); if (ls) ls.classList.toggle('hidden', src !== 'custom'); ps.classList.toggle('hidden', src !== 'pack'); if (st.pack && JV.packs.byId[st.pack]) ps.value = st.pack;
+    $('#srcNote').textContent = src === 'pack' ? (JV.packs.byId[st.pack].kana ? 'Read each kana and type its sound — or flip direction to type the kana itself.' : JV.packs.byId[st.pack].label === 'かんじ' ? 'Kanji words: type the reading in kana (or romaji), or flip direction to answer in English.' : 'First-grade words: read them, or type them in Japanese.') : src === 'custom' ? 'Your own lists from the 単語 tab.' : 'The 58 verbs in dictionary, ます and て forms.';
+    $$('[data-mode]', overlay).forEach(b => on(b, b.dataset.mode === st.mode)); $$('[data-fur]', overlay).forEach(b => on(b, st.script === 'furigana'));
+    $$('[data-group]', overlay).forEach(b => { on(b, st.groups.includes(b.dataset.group)); b.disabled = !verbs; }); $$('[data-form]', overlay).forEach(b => { on(b, st.forms.includes(b.dataset.form)); b.disabled = !verbs; });
+    $('#verbNote').textContent = verbs ? 'Choose which verb groups and forms to practice.' : 'These options apply to Verb Practice only.';
+    $$('[data-diff]', overlay).forEach(b => on(b, b.dataset.diff === st.difficulty));
+    const cur = curAbil(); $$('[data-abil]', overlay).forEach(b => on(b, b.dataset.abil === cur));
+    const locked = Object.keys(ABIL).filter(id => !abilOpen(id)).map(id => ABIL[id]); $('#abilNote').innerHTML = `<b>${ABIL[cur].jp}</b> — ${ABIL[cur].desc} Charges as you answer; press <kbd>Tab</kbd> to use.${locked.length ? ' <span>' + locked.map(a => `🔒 ${a.en}: ${a.needText}`).join(' · ') + '</span>' : ''}`;
+    $('#setupErr').textContent = ''; };
+  const pickPack = id => { const p = JV.packs.byId[id] || JV.packs.list[0]; PR.setSetting('wordsrc', 'pack'); PR.setSetting('pack', p.id); if (p.mode) PR.setSetting('mode', p.mode); };
+  overlay.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset, st = PR.settings(), tog = (key, v) => PR.setSetting(key, st[key].includes(v) ? st[key].filter(x => x !== v) : st[key].concat(v));
+    if (b.id === 'wPrev') { pg = Math.max(0, pg-1); return show(); } if (b.id === 'wNext') { pg = Math.min(pages.length-1, pg+1); return show(); } if (d.dot) { pg = +d.dot; return show(); }
+    if (d.src === 'pack') pickPack(st.pack); else if (d.src) { PR.setSetting('wordsrc', 'vocab'); JV.vocab.selectSource(d.src, d.src === 'custom' ? ($('#setupList')||{}).value : undefined); }
+    else if (d.mode) PR.setSetting('mode', d.mode); else if (d.fur) PR.setSetting('script', st.script === 'furigana' ? 'kanji' : 'furigana');
+    else if (d.group) tog('groups', d.group); else if (d.form) tog('forms', d.form); else if (d.diff) PR.setSetting('difficulty', d.diff); else if (d.abil) PR.setSetting('ability', d.abil); else return; sync(); };
+  const ls = $('#setupList'); if (ls) ls.onchange = () => { PR.setSetting('wordsrc', 'vocab'); JV.vocab.selectSource('custom', ls.value); sync(); };
+  $('#setupPack').onchange = e => { pickPack(e.target.value); sync(); };
+  const leave = fn => () => { overlay.onclick = null; fn(); };
+  $('#sBack').onclick = leave(showTitle); $('#sHelp').onclick = leave(showTypingHelp);
+  $('#sGo').onclick = () => { const s2 = PR.settings(); if (curSrc() === 'builtin' && (!s2.groups.length || !s2.forms.length)) { pg = 2; show(); $('#setupErr').textContent = !s2.groups.length ? 'Choose at least one verb group.' : 'Choose at least one form.'; sfx.deny(); return; } overlay.onclick = null; startRun(); };
+  show(); sync();
+}
+function showTypingHelp(){
+  showOverlay(`<div class="panel help"><h3>${bi('にほんごのにゅうりょく','How to type in Japanese')}</h3><div class="help-grid">
+    <div class="help-card"><h4>⌘ Mac</h4><p><b>System Settings → Keyboard → Text Input → Edit</b>, then add Japanese.</p><p>Switch with <b>Control-Space</b> or the 🌐 key.</p></div>
+    <div class="help-card"><h4>⊞ Windows</h4><p><b>Settings → Time &amp; language → Language &amp; region</b>, then add Japanese.</p><p>Switch with <b>Windows-Space</b> and use Microsoft IME.</p></div>
+    <div class="help-card"><h4>◎ iPhone / iPad</h4><p><b>Settings → General → Keyboard → Keyboards</b>, then add Japanese.</p><p>Use the <b>globe key</b> to switch keyboards.</p></div></div>
+    <p class="hint">Type with your normal keys once Japanese input is on. Kana is recommended — it earns a small bonus — but romaji is accepted too.</p>
+    <div class="panel-nav"><button class="btn secondary" id="hBack" autofocus>← Back</button></div></div>`, 'dim');
+  $('#hBack').onclick = showSetup;
+}
+function showSound(back){
+  const st = PR.settings();
+  showOverlay(`<div class="panel sound"><h3>${bi('おと','Sound')}</h3>
+    <div class="slider-row"><button class="chip ${st.musicOn?'on':''}" id="mOn" aria-pressed="${st.musicOn}">♪ ${bi('おんがく','Music')}</button><input type="range" id="mVol" min="0" max="1" step="0.05" value="${st.music}" aria-label="Music volume"></div>
+    <div class="slider-row"><button class="chip ${st.sfxOn?'on':''}" id="sOn" aria-pressed="${st.sfxOn}">🔔 ${bi('こうかおん','Effects')}</button><input type="range" id="sVol" min="0" max="1" step="0.05" value="${st.sfx}" aria-label="Sound effects volume"></div>
+    <div class="slider-row"><button class="chip ${st.reduceMotion?'on':''}" id="rm" aria-pressed="${st.reduceMotion}">${bi('ゆっくり','Reduce motion')}</button><span class="hint" id="np"></span></div>
+    <div class="field"><label>${bi('あいことば','Secret word')}</label><div class="chips"><input type="text" id="code" maxlength="12" autocomplete="off" placeholder="…"><button class="btn secondary sm" id="codeGo">OK</button><span class="hint" id="codeMsg" aria-live="polite"></span></div></div>
+    <div class="panel-nav"><button class="btn gold" id="sdBack" autofocus>${bi('とじる','Close')}</button></div></div>`, 'dim');
+  const np = AU.nowPlaying(); $('#np').textContent = np ? `♪ ${np.title} — ${np.artist}` : '';
+  $('#mOn').onclick = () => { PR.setSetting('musicOn', !PR.settings().musicOn); AU.refresh(); showSound(back); };
+  $('#sOn').onclick = () => { PR.setSetting('sfxOn', !PR.settings().sfxOn); AU.refresh(); showSound(back); };
+  $('#rm').onclick = () => { PR.setSetting('reduceMotion', !PR.settings().reduceMotion); showSound(back); };
+  $('#mVol').oninput = e => { PR.setSetting('music', +e.target.value); if (!PR.settings().musicOn) PR.setSetting('musicOn', true); AU.refresh(); };
+  $('#sVol').oninput = e => { PR.setSetting('sfx', +e.target.value); AU.refresh(); }; $('#sVol').onchange = () => sfx.coin();
+  const redeem = () => { const r = PR.redeemCode($('#code').value); $('#codeMsg').textContent = r.msg; if (r.ok) { sfx.unlock(3); $('#code').value = ''; } else sfx.deny(); };
+  $('#codeGo').onclick = redeem; $('#code').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) redeem(); };
+  $('#sdBack').onclick = back;
+}
+G.showSound = showSound;
+
+/* ---------- leaderboard (same storage as the original game) ---------- */
+const loadScores = () => { const s = JV.store.getJSON(SCORE_KEY, []); return Array.isArray(s) ? s : []; };
+function boardHTML(){ const s = loadScores().slice(0,10);
+  return `<div class="tablewrap board"><table><thead><tr><th>#</th><th>なまえ Player</th><th>てん Score</th><th>Level</th><th>Difficulty</th></tr></thead><tbody>${s.length ? s.map((r,i) => `<tr><td>${i+1}</td><td>${escHTML(r.name)}</td><td>${fmt(r.score)}</td><td>${r.level}</td><td>${escHTML((DIFF[r.difficulty]||DIFF.medium).en)}</td></tr>`).join('') : '<tr><td colspan="5" class="small">No saved scores yet.</td></tr>'}</tbody></table></div>`; }
+function showLeaderboard(back){ showOverlay(`<div class="panel"><h3>🏆 ${bi('ランキング','Leaderboard')}</h3>${boardHTML()}<div class="panel-nav"><button class="btn gold" id="lbBack" autofocus>${bi('とじる','Close')}</button></div></div>`, 'dim'); $('#lbBack').onclick = back; }
+function saveScore(name){ const s = loadScores(); s.push({ name:(name||'').trim().slice(0,20)||'Player', score:Math.round(run.score*10)/10, level:run.level, difficulty:run.diff, t:Date.now() }); s.sort((a,b) => b.score-a.score || b.level-a.level || a.t-b.t); JV.store.setJSON(SCORE_KEY, s.slice(0,10)); }
+
+/* ================= the run ================= */
+function setDeck(on){ input.disabled = !on; $('#btnSubmit').disabled = !on; $('#btnPause').disabled = !(run && !run.over); }
+const maxLives = () => run && run.diff === 'extreme' ? 1 : 3;
+/* two or three encounters per journey, at random points between levels */
+const pickEnc = () => { const gaps = [1,2,3,4,5,6,7,8,9]; for (let i=gaps.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [gaps[i], gaps[j]] = [gaps[j], gaps[i]]; } return gaps.slice(0, randInt(2,3)); };
+function buildQueue(){ const pool = run.pool, out = []; let prev = null;
+  const ws = pool.map(v => PR.weight(v, run.forms)), total = ws.reduce((a,b) => a+b, 0);
+  const pickW = () => { let r = Math.random()*total; for (let i=0;i<pool.length;i++) { r -= ws[i]; if (r <= 0) return pool[i]; } return pool[pool.length-1]; };
+  while (out.length < NEED) { let v = pickW(), guard = 0; while (pool.length > 1 && v === prev && guard++ < 12) v = pickW(); out.push(v); prev = v; } return out; }
+function startRun(){
+  const st = PR.settings(), pack = st.wordsrc === 'pack' ? JV.packs.byId[st.pack] : null, src = pack ? { type:'custom', name:pack.en, entries:JV.packs.entries(pack) } : JV.vocab.gameSource(), custom = src.type === 'custom';
+  let pool = custom ? src.entries : JV.VERBS.filter(v => st.groups.includes(v.g)); if (!pool.length) pool = JV.VERBS;
+  run = { pack:pack ? pack.id : null, label:pack ? pack.label : 'word', scenes:pickScenes(), alt:Array.from({ length:10 }, () => Math.random() < 0.5), found:0, level:1, score:0, coins:0, combo:0, bestCombo:0, correct:0, misses:0, wrong:0, diff:st.difficulty, mode:st.mode, custom, pool, forms:custom ? ['dict'] : st.forms.slice(), listName:src.name,
+          lives:null, enc:pickEnc(), encSeen:[], bossDef:rand(BOSSES), correctLevel:0, levelClean:true, over:false, paused:false, pendingMiss:false, cur:null, romajiWarned:false, t0:Date.now() };
+  PR.bump('runs'); if (custom && !pack) PR.bump('customRuns');
+  if (JV.kb && JV.kb.touch() && window.innerWidth < 820 && !$('#gameCard').classList.contains('theatre')) { autoTh = true; setTheatre(true); }
+  hideOverlay(); hud.classList.remove('hidden'); deck.classList.remove('idle'); mode = 'playing'; JV.bus.emit('game:state', { running:true });
+  input.placeholder = run.mode === 'meaning' ? 'Type the English meaning…' : 'かな・漢字・romaji…';
+  sfx.start(); beginLevel(1);
+}
+function beginLevel(n, again){
+  run.level = n; run.correctLevel = 0; run.gen = (run.gen||0) + 1; run.keepUsed = false; run.levelXp = 0; run.fb = null; hero.flip = false; hero.lift = 0; if ((n === 1 && !again) || run.lives == null) run.lives = maxLives();
+  if (PR.hasTrait('ki')) run.ki = Math.max(run.ki||0, 0.3); run.queue = buildQueue(); run.qIndex = 0; run.levelClean = true; run.levelCoins = 0; run.levelStart = T;
+  run.heartSlot = randInt(0, NEED-1); run.heartUsed = false; run.romajiWarned = false; run.pendingMiss = false; run.paused = false;
+  setBg(n); clearPrompt(); ps.clear(); PR.max('maxLevel', n); if (run.diff === 'hard' || run.diff === 'extreme') PR.max('hardLevel', n);
+  const lv = sceneOf(n); $('#levelBtn').dataset.n = n; $('#levelBtn').innerHTML = `<small>LEVEL ${n}${isAlt(n) ? ' · ' + lv.altTime[0] : ''}</small><ruby>${lv.name}<rt>${lv.reading}</rt></ruby>`;
+  hero.rest = 'ready'; hero.x = -40; hero.y = floorY; hero.vis = true; hero.state = 'walkto'; hero.toX = startX(); hero.t0 = T; hero.then = () => { if (mode === 'playing' && !run.cur && !run.paused) spawnPrompt(); }; hero.next = 'ready';
+  boss = null;
+  if (n === 10) { const B = run.bossDef || (run.bossDef = BOSSES[0]); boss = new Actor(B.char, B.lo, { x:LW+60, y:floorY, flip:true, size:B.size }); boss.aura = B.aura; boss.rest = 'ready'; run.skillT = 0; run.skillNext = 5; after(1.3, () => { if (run && run.level === 10 && !run.over) banner(B.jp, B.tip, 'abil'); }); run.bossT = 0; run.bossNext = 2.5; run.bossX = 0.9; boss.set('walkto'); boss.toX = bossXpx(); boss.state = 'walkto'; boss.next = 'ready'; }
+  spawnPet(); updateHUD(); setDeck(true); input.value = ''; input.focus();
+  ps.text(LW/2, 150, n === 10 ? 'BOSS BATTLE!' : 'LEVEL '+n, { scale:5, ttl:1.6, vy:-12, col:n===10?'#ffd24a':'#ffffff' });
+  PR.checkAchievements();
+}
+const startX = () => { const sc = run && run.scenes ? sceneOf(run.level) : null; return LW >= 900 ? Math.round(LW*((sc && sc.start) || 0.11)) : 86; }, endX = () => (run && run.level === 10 ? LW*0.5 : LW - 120);
+const heroXFor = c => lerp(startX(), endX(), c/NEED);
+const bossXpx = () => lerp(LW*0.52, LW-110, clamp(run.bossX, 0, 1));
+function speed(){ const lvl = run.level === 10 ? 9 : run.level, s = 39.6*(1 + Math.min(0.8, (run.diff==='hard'?0.2:0) + 0.05*(lvl-1)))*(PR.hasTrait('slow') ? 0.94 : 1); return run.level === 10 ? s*1.15 : s; }
+function clearPrompt(){ if (run && run.cur && run.cur.el) run.cur.el.remove(); if (run) { run.cur = null; run.cur2 = null; } if (promptLayer) promptLayer.innerHTML = ''; }
+const jpHTML = (v, field) => { const h = L.displayAnswerHTML(v, field); return PR.settings().script === 'furigana' ? h : L.stripRubyHTML(h); };
+const formChip = field => run.custom ? [run.label || 'word','w'] : field === 'dict' ? ['辞書形 · dictionary','d'] : field === 'masu' ? ['ます-form','m'] : ['て-form','t'];
+function makeCard(v, yOff, avoid){
+  const field = run.custom ? 'dict' : rand(run.forms.length ? run.forms : ['dict','masu','te']);
+  const heart = !avoid && run.diff !== 'extreme' && !run.heartUsed && run.lives <= 2.5 && run.qIndex >= run.heartSlot, [label, cls] = formChip(field);
+  const e = el('div', { class:'prompt f-'+cls }, `${heart ? '<span class="p-heart" aria-label="Bonus heart">♥</span>' : ''}<div class="p-main ${run.mode==='meaning'?'jp':''}">${run.mode === 'meaning' ? jpHTML(v, field) : escHTML(v.meaning)}</div><div class="p-form">${escHTML(label)}</div>`);
+  promptLayer.appendChild(e);
+  const w = e.offsetWidth, wide = LW > 980, minX = run.level === 10 ? LW*0.22 : wide ? 210 : 14, maxX = Math.max(minX, LW - w - (wide ? 360 : 14));
+  let x = minX + Math.random()*(maxX-minX);
+  if (avoid) { const mid = (minX+maxX)/2; x = avoid.x + avoid.w/2 < mid + w/2 ? Math.min(maxX, Math.max(avoid.x + avoid.w + 16, mid)) : Math.max(minX, Math.min(avoid.x - w - 16, mid - w)); }
+  e.style.left = x+'px';
+  return { v, field, el:e, heart, x, w, y:-e.offsetHeight-4-(yOff||0), age:0, speed:speed(), tries:0 };
+}
+function spawnPrompt(){
+  clearPrompt(); if (mode !== 'playing' || run.paused || run.pendingMiss || run.over) return;
+  run.cur = makeCard(run.queue[run.qIndex], 0);
+  if (run.fireNext) { run.fireNext = false; const c0 = run.cur; after(0.75, () => launchFireball(c0)); }
+  /* the boss sometimes throws two words at once: answer them in either order */
+  const bk = boss && run.bossDef ? run.bossDef.id : '';
+  if (bk === 'ninja' && Math.random() < 0.45) { const c = run.cur; c.speed *= 1.38; c.fast = true; c.el.classList.add('fast'); ps.text(c.x + c.w/2, 96, 'FAST! x2', { scale:3, col:'#c9a6ff', ttl:1.1 }); }
+  if (boss && run.level === 10 && run.correctLevel >= 1 && run.correctLevel < NEED-1 && Math.random() < (bk === 'shogun' ? 0.38 : bk === 'kyubi' ? 0.2 : 0)) {
+    const others = run.pool.filter(v => v !== run.cur.v);
+    if (others.length) { run.cur2 = makeCard(rand(others), 70, run.cur); run.cur2.speed *= 0.92; boss.set('slash', { next:'ready' }); sfx.boss(); ps.text(LW/2, 118, 'DOUBLE!', { scale:4, col:'#ffd24a', ttl:1.1 }); }
+  }
+  input.value = ''; hero.rest = 'ready'; if (hero.state === 'idle' || hero.state === 'worry') hero.set('ready');
+}
+function stepGame(dt){
+  if (!run || run.paused || run.over) return;
+  if (boss && run.level === 10 && !run.pendingMiss) {
+    run.bossX = Math.max(0, run.bossX - dt*0.02); if (boss.state !== 'walkto' && boss.state !== 'hurt') boss.x = lerp(boss.x, bossXpx() + Math.sin(T*1.7)*14, 0.08);
+    run.bossT = (run.bossT||0) + dt;                    // the boss paces, taunts and flourishes between words
+    if (run.bossT > (run.bossNext||2) && boss.state === 'ready') { run.bossT = 0; run.bossNext = 1.5 + Math.random()*1.9; const r = Math.random();
+      if (r < 0.4) boss.set('slash', { next:'ready' });
+      else if (r < 0.7) { const b = boss; b.set('cheer'); after(0.72, () => { if (boss === b && b.state === 'cheer') b.set('ready'); }); }
+      else { boss.set('appear', { next:'ready' }); ps.text(boss.x - 20, boss.y - 150, rand(['HA HA!','TOO SLOW!','COME ON!','NOT YET!']), { scale:3, col:'#ffd24a', ttl:1.1 }); ps.dust(boss.x, boss.y, 8); shake = Math.max(shake, 4); } }
+    bossSkill(dt);
+  }
+  stepPetSkill(dt); stepFireball(dt);
+  const c = run.cur;
+  if (!c && !run.pendingMiss && run.correctLevel < NEED && hero.state !== 'walkto' && hero.state !== 'dash') { run.idle = (run.idle||0) + dt; if (run.idle > 0.7) { run.idle = 0; spawnPrompt(); } } else run.idle = 0;   // safety net: never leave the sky empty
+  if (!c || run.pendingMiss) return;
+  let anyDanger = false;
+  for (const k of [run.cur, run.cur2]) { if (!k) continue;
+    const sm = T < (run.freezeUntil||0) ? 0 : T < (run.slowUntil||0) ? 0.45 : 1; k.age += dt*sm; k.y += k.speed*dt*sm; k.el.classList.toggle('slowed', sm < 1); k.el.style.transform = `translateY(${k.y}px)`;
+    const floor = LH - k.el.offsetHeight - 16, danger = k.y > floor - 110; k.el.classList.toggle('danger', danger); anyDanger = anyDanger || danger;
+    if (k.y > floor) { miss(k); return; } }
+  if (anyDanger && hero.state === 'ready') { hero.rest = 'worry'; hero.set('worry'); }
+}
+function points(c){ const decay = Math.max(0, c.age - 1.75), steps = decay <= 0 ? 0 : Math.ceil((decay-1e-9)/0.5); return Math.max(1, 10 - steps*0.5); }
+function submit(){
+  if (mode !== 'playing' || !run || run.paused || run.pendingMiss || !run.cur) return;
+  const val = input.value; if (!L.normalize(val)) return;
+  for (const c of [run.cur, run.cur2]) { if (!c) continue;
+    if (run.mode === 'meaning') { if (L.isEnglishCorrect(val, c.v)) return correct(c, false); }
+    else if (L.isCorrect(val, c.v, c.field) || (!c.v.noRomaji && L.isRomajiCorrect(val, c.v, c.field))) return correct(c, L.isRomajiEntry(val)); }
+  wrong(run.cur);
+}
+function wrong(c){
+  c.tries++; run.wrong++; run.levelClean = false;
+  if (run.combo > 1 && !run.keepUsed && PR.hasTrait('keep')) { run.keepUsed = true; c.kept = true; ps.text(c.x + c.w/2, clamp(c.y - 8, 40, LH-120), 'STREAK KEPT', { scale:3, col:'#9fe4ff', ttl:1.3 }); } else { run.combo = 0; c.kept = false; }
+  PR.bump('wrong'); sfx.wrong();
+  input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake'); input.value = ''; input.focus();
+  feedback('✕ もういちど！ Try again', 'bad'); updateHUD();
+}
+function correct(c, romaji, burn){
+  const pts = burn ? 5 : points(c), first = !burn && c.tries === 0, mult = DIFF[run.diff].mult;
+  run.score += pts; run.correct++; run.correctLevel++; run.qIndex++; run.combo = burn ? run.combo : (first || c.kept) ? run.combo+1 : 1; run.bestCombo = Math.max(run.bestCombo, run.combo);
+  const comboBonus = run.combo >= 20 ? 5 : run.combo >= 10 ? 3 : run.combo >= 5 ? 2 : run.combo >= 3 ? 1 : 0, kana = run.mode === 'recall' && !romaji && !burn;
+  let coins = Math.round((Math.max(1, Math.ceil(pts/2)) + comboBonus + (first ? (PR.hasTrait('coin') ? 2 : 1) : 0) + (kana?1:0)) * mult * (c.fast ? 2 : 1));
+  if (!burn) PR.bump('correct'); if (first) PR.bump('firstTry'); if (kana) PR.bump('kanaAnswers'); if (run.mode === 'meaning' && !burn) PR.bump('j2eCorrect'); if (c.age < 2 && !burn) PR.bump('fastAnswers'); PR.max('bestCombo', run.bestCombo);
+  const tier = burn ? 0 : PR.recordMastery(c.v, c.field, first);
+  if (tier) { const b = [0,15,30,60][tier]; coins += b; sfx.mastery(); ps.text(c.x + c.w/2, c.y - 6, ['','BRONZE!','SILVER!','GOLD MASTERY!'][tier], { scale:3, col:['','#e8a05a','#dfe7ee','#ffd24a'][tier], ttl:1.5 }); JV.bus.emit('progress:changed', {}); }
+  if (romaji && !run.romajiWarned) { run.romajiWarned = true; JV.toast('Romaji accepted — try kana next time for a bonus 小判!'); }
+  /* juice */
+  const cx = c.x + c.w/2, cy = clamp(c.y + 30, 30, LH-80);
+  if (burn) burnCard(c.el); else sliceCard(c.el); if (c === run.cur2) run.cur2 = null; else { run.cur = run.cur2 || null; run.cur2 = null; } input.value = '';
+  sfx.correct(Math.min(9, run.combo-1)); sfx.dash(); setTimeout(() => sfx.slash(), 60);
+  if (!burn) ps.slash(cx, cy, c.w*0.9, -34); ps.burst(cx, cy, 10, { cols:['#ffffff','#fff3a8','#ffd24a'], s0:60, s1:200, ttl:0.6, shape:'star' }); ps.ring(cx, cy, '#ffffff', 46);
+  ps.text(cx, cy-34, '+'+(pts%1 ? pts.toFixed(1) : pts), { scale:4, col:'#ffffff' });
+  if (run.combo >= 3) ps.text(cx, cy-64, 'COMBO x'+run.combo, { scale:run.combo >= 10 ? 4 : 3, col:run.combo >= 20 ? '#ff8ad0' : run.combo >= 10 ? '#ffb347' : '#ffe08a', ttl:1.1 });
+  if ([5,10,20,30,50].includes(run.combo)) { sfx.combo(Math.min(4, run.combo/10|0)); shake = Math.max(shake, 6); ps.confetti(hero.x, hero.y-60, 18); }
+  if (c.heart) { run.heartUsed = true; const old = run.lives; run.lives = Math.min(3, run.lives+1); if (run.lives > old) { sfx.heart(); ps.text(cx, cy-90, '$ +1', { scale:4, col:'#ff6b81' }); } }
+  payCoins(coins, cx, cy);
+  feedback(`✓ ${run.mode === 'meaning' ? escHTML(c.v.meaning) : L.displayAnswerHTML(c.v, c.field)}`, 'good');
+  const done = run.correctLevel >= NEED;
+  if (boss) { run.bossX = Math.min(1, run.bossX + 0.1); }
+  hero.rest = 'idle';
+  hero.dashTo(done && boss ? boss.x - 70 : heroXFor(run.correctLevel), () => {
+    if (boss) { sfx.boss(); shake = Math.max(shake, 7); ps.burst(boss.x-10, boss.y-60, 12, { cols:['#ffd24a','#ffffff'], shape:'star' }); boss.set('hurt', { next:'ready' }); boss.x = Math.min(LW-90, boss.x + 26); }
+    if (done) { run.level === 10 ? finish(true) : levelClear(); }
+  });
+  if (!burn) { onCorrectExtras(c, first, tier, cx, cy); gainXp(first ? 3 : 1); }
+  updateHUD();
+  const r0 = run, g0 = run.gen; if (!done) after(0.33, () => { if (mode === 'playing' && run === r0 && run.gen === g0 && !run.cur && !run.pendingMiss && !run.paused) spawnPrompt(); });
+}
+function payCoins(n, x, y){ if (!n) return; run.coins += n; run.levelCoins += n; PR.earn(n, 'answer'); const r = $('#hudCoins').getBoundingClientRect(), sr = stage.getBoundingClientRect();
+  const tx = (r.left + r.width/2 - sr.left)/scale, ty = (r.top + r.height/2 - sr.top)/scale; ps.coins(x, y, tx, ty, Math.min(8, Math.max(2, Math.round(n/3))), () => { sfx.coin(); const h = $('#hudCoins'); h.classList.remove('pop'); void h.offsetWidth; h.classList.add('pop'); }); }
+function sliceCard(e){ const a = e, b = e.cloneNode(true); a.classList.add('cut','cut-a'); b.classList.add('cut','cut-b'); b.style.transform = a.style.transform; a.style.setProperty('--y', a.style.transform); promptLayer.appendChild(b); const y = a.style.transform; [a,b].forEach(n => { n.style.setProperty('--ty', y.replace('translateY(','').replace(')','')); after(0.52, () => n.remove()); }); }
+function miss(c){
+  if (run.pendingMiss) return; run.pendingMiss = true; run.cur = null; run.cur2 = null; promptLayer.innerHTML = ''; if (c.heart) run.heartUsed = true;
+  if (run.omamori) { run.omamori = 0; JV.toast('おまもり！ Your charm absorbed that miss.'); } else if (!run.guardUsed && run.diff !== 'extreme' && PR.hasTrait('guard')) { run.guardUsed = true; JV.toast('ねばり！ Second Wind — that miss cost no heart.'); } else run.lives = Math.max(0, run.lives - (run.diff === 'easy' ? 0.5 : 1)); run.misses++; run.combo = 0; run.levelClean = false; PR.bump('misses'); PR.recordMiss(c.v, c.field);
+  sfx.miss(); shake = 9; hero.rest = 'sad'; hero.set('hurt', { next:'sad' }); ps.dust(c.x + c.w/2, LH-20, 10, '#d9cdb6'); updateHUD(); setDeck(false);
+  const mf = $('#missFlash');
+  mf.innerHTML = `<div class="mf-label">${run.mode === 'meaning' ? '日本語 → English' : 'English → 日本語'}</div><div class="mf-jp jp">${jpHTML(c.v, c.field)}</div><div class="mf-en">${escHTML(c.v.meaning)}</div><div class="mf-form">${escHTML(formChip(c.field)[0])}</div>`;
+  mf.classList.add('show'); feedback(run.diff === 'extreme' ? 'Extreme: one miss ends the journey.' : 'Study the answer — a different word is coming.', 'bad');
+  const r0 = run, g0 = run.gen; after(1.9, () => { if (run !== r0 || run.gen !== g0) return; mf.classList.remove('show'); if (run.over) return; run.pendingMiss = false;
+    if (run.lives <= 0) { if (boss) { boss.dashTo(hero.x + 60, () => finish(false)); } else finish(false); return; }
+    run.queue[run.qIndex] = rand(run.pool.filter(v => v !== c.v).length ? run.pool.filter(v => v !== c.v) : run.pool); hero.rest = 'ready'; hero.set('ready'); setDeck(!run.paused); if (!run.paused) { input.focus(); spawnPrompt(); } });
+}
+function feedback(html, cls=''){ const f = $('#feedback'); f.className = 'feedback ' + cls; f.innerHTML = html; clearTimeout(f._t); f._t = setTimeout(() => { f.innerHTML = ''; }, 2600); }
+function updateHUD(){
+  if (!run) return; const slots = run.diff === 'extreme' ? 1 : 3; let h = '';
+  for (let i=0;i<slots;i++){ const r = run.lives - i; h += `<span class="heart ${r >= 1 ? 'full' : r >= 0.5 ? 'half' : 'empty'}">♥</span>`; }
+  $('#hudLives').innerHTML = h; $('#hudLives').setAttribute('aria-label', `${run.lives} lives`);
+  $('#hudScore').textContent = run.score % 1 ? run.score.toFixed(1) : run.score;
+  $('#hudCoins b').textContent = fmt(PR.coins());
+  const cb = $('#hudCombo'); cb.textContent = run.combo >= 2 ? `れんぞく ×${run.combo}` : ''; cb.className = 'hud-combo ' + (run.combo >= 20 ? 't3' : run.combo >= 10 ? 't2' : run.combo >= 5 ? 't1' : '');
+  $('#hudPips').innerHTML = Array.from({ length:NEED }, (_,i) => `<i class="${i < run.correctLevel ? 'on' : ''}"></i>`).join('');
+  $('#btnFuri').classList.toggle('on', PR.settings().script === 'furigana'); updateKi();
+}
+function levelClear(){
+  mode = 'levelclear'; clearPrompt(); setDeck(false); const n = run.level, mult = DIFF[run.diff].mult, flawless = run.levelClean;
+  const bonus = Math.round((20 + 10*n) * mult), fb = flawless ? Math.round(40*mult) : 0; PR.bump('levelsCleared'); if (flawless) PR.bump('flawlessLevels');
+  const healed = run.lives < maxLives(); if (healed) { run.lives = Math.min(maxLives(), run.lives + 1); updateHUD(); }   /* at most one heart comes back after a level */
+  PR.earn(bonus + fb, 'level'); run.coins += bonus + fb; gainXp(10); sfx.levelClear(); hero.rest = 'cheer'; hero.set('cheer'); ps.confetti(hero.x, hero.y-70, 46); ps.confetti(LW*0.5, 120, 30);
+  const got = PR.checkAchievements(), next = sceneOf(n+1), lv = sceneOf(n);
+  const r0 = run; after(0.9, () => { if (mode !== 'levelclear' || run !== r0) return; showOverlay(`<div class="panel clear">
+      <div class="ribbon">${bi('クリア！','Level '+n+' cleared!')}</div>
+      <p class="clear-line">${escHTML(hero.sprite.def.name.short || hero.sprite.def.name.en)} crossed <span class="jp"><ruby>${lv.name}<rt>${lv.reading}</rt></ruby></span>.</p>
+      <div class="tally"><div><span>Answers</span><b><i class="koban"></i>${fmt(run.levelCoins)}</b></div><div><span>Level bonus</span><b><i class="koban"></i>${fmt(bonus)}</b></div>${flawless ? `<div class="hi"><span>むきず！ Flawless</span><b><i class="koban"></i>${fmt(fb)}</b></div>` : ''}${healed ? '<div class="hi"><span>ひとやすみ · One heart restored</span><b>♥ +1</b></div>' : ''}<div><span>けいけんち · ${escHTML(hero.sprite.def.name.short || hero.sprite.def.name.en)} ★Lv ${PR.charLevel()}</span><b class="xp-b">+${run.levelXp||0} XP</b></div><div class="total"><span>Purse</span><b>${coinPill()}</b></div></div>
+      ${got.chars.map(c => `<p class="unlock-line">🎉 New friend: <b>${escHTML(c.name.jp)}</b> ${escHTML(c.name.en)}!</p>`).join('')}
+      <p class="next-line">つぎは <b class="jp"><ruby>${next.name}<rt>${next.reading}</rt></ruby></b> · ${escHTML(next.en)}</p>
+      <div class="panel-nav"><span class="lc-leave"><button class="btn secondary sm" id="lcShop">Stop &amp; shop</button></span><button class="btn gold big" id="nextLvl" autofocus>${bi('すすむ','Continue')} →</button></div></div>`, 'clear');
+    $('#nextLvl').onclick = () => maybeEncounter(n, () => { hideOverlay(); mode = 'playing'; beginLevel(n+1); }); $('#lcShop').onclick = () => cashOut('shop'); });
+}
+function finish(won){
+  if (!run || run.over) return; run.over = true; mode = 'over'; clearPrompt(); setDeck(false); $('#missFlash').classList.remove('show');
+  const mult = DIFF[run.diff].mult; let bonus = 0, record = false;
+  let loot = null;
+  if (won) { loot = { char:PR.unlockNextChar(), weapon:PR.rollLoot(['hand'], lootM()), gear:PR.rollLoot(['head','top','legs','back','fx'], lootM()), mount:PR.rollMount() }; PR.S.stats['won_'+run.diff] = 1; if (!run.misses && !run.wrong) PR.bump('flawlessWins'); bonus += Math.round(300*mult); PR.bump('wins'); PR.bump('bossWins'); if (run.diff !== 'easy') PR.bump('winsNormalPlus'); if (run.diff === 'hard' || run.diff === 'extreme') PR.bump('winsHardPlus'); if (run.diff === 'extreme') PR.bump('winsExtreme'); if (run.custom && !run.pack) PR.bump('customWins'); }
+  if (run.score > PR.stat('bestScore') && run.score >= 50) { record = PR.stat('bestScore') > 0; if (record) bonus += 100; } PR.max('bestScore', Math.round(run.score));
+  if (bonus) { PR.earn(bonus, 'finish'); run.coins += bonus; }
+  if (won) gainXp(50);
+  const got = PR.checkAchievements(); PR.saveNow(); JV.bus.emit('game:state', { running:false });
+  if (won) { sfx.victory(); hero.rest = 'cheer'; hero.set('cheer'); if (boss) { boss.rest = 'bow'; boss.set('bow', { next:'sad' }); } for (let i=0;i<4;i++) setTimeout(() => ps.confetti(LW*(0.2+0.2*i), 110, 40), i*180); }
+  else { sfx.gameOver(); hero.rest = 'sad'; hero.set('sad'); }
+  const acc = run.correct + run.misses + run.wrong ? Math.round(run.correct/(run.correct+run.misses+run.wrong)*100) : 0;
+  const r0 = run; after(won ? 1.5 : 1.1, () => { if (run !== r0 || mode !== 'over') return; showOverlay(`<div class="panel end ${won?'won':''}">
+      <div class="ribbon">${won ? bi('<ruby>お疲<rt>つか</rt></ruby>れ<ruby>様<rt>さま</rt></ruby>でした！','Journey complete!') : bi('ここまで','Journey paused at Level '+run.level)}</div>
+      <p class="clear-line">${won ? 'You rebuffed ' + escHTML((run.bossDef || BOSSES[0]).en) + ' and finished the road.' : 'Every traveler rests sometimes. Your koban and mastery are saved.'}</p>
+      <p class="xp-line">${xpLine()} · +${run.xp||0} XP this journey</p>
+      <div class="end-stats"><div><b>${run.score % 1 ? run.score.toFixed(1) : run.score}</b><span>てん Score${record ? ' · NEW BEST!' : ''}</span></div><div><b><i class="koban"></i>${fmt(run.coins)}</b><span>小判 earned</span></div><div><b>×${run.bestCombo}</b><span>Best combo</span></div><div><b>${acc}%</b><span>Accuracy</span></div></div>
+      ${loot ? `<p class="loot-title">${bi('せんりひん','Spoils of victory')}</p><div class="loot">${lootCard('キャラクター · New character', loot.char, 'Every character has joined you!')}${lootCard('ぶき · Weapon', loot.weapon, 'Every weapon collected!')}${lootCard('そうび · Gear', loot.gear, 'Everything collected!')}${loot.mount ? lootCard('のりもの · A surprise mount!', loot.mount, '') : ''}</div>` : ''}
+      <div class="end-form"><input id="scoreName" type="text" maxlength="20" autocomplete="nickname" placeholder="なまえ · Name"><button class="btn secondary" id="saveScore">Save score</button></div>
+      <div class="panel-nav"><button class="btn secondary" id="endShop">${bi('おみせ','Shop')}</button><button class="btn secondary" id="endTitle">${bi('タイトル','Title')}</button><button class="btn gold big" id="endAgain" autofocus>${bi('もういちど','Play again')}</button></div></div>`, 'dim');
+    $('#saveScore').onclick = e => { saveScore($('#scoreName').value); e.target.textContent = 'Saved ✓'; e.target.disabled = true; };
+    $('#endAgain').onclick = showSetup; $('#endTitle').onclick = showTitle; $('#endShop').onclick = () => { showTitle(); JV.shop.open('shop'); }; });
+}
+const lootCard = (label, d, none) => d ? `<div class="loot-card r${d.rarity}">${sparkArt((d.slot ? 'item:' : 'char:') + d.id)}<small>${label}</small><b>${escHTML(d.name.jp)}</b><span>${escHTML(d.name.short || d.name.en)}</span>${stars(d.rarity)}<em>${PR.RARITY[d.rarity].en}</em></div>` : `<div class="loot-card none"><small>${label}</small><span>${none}</span></div>`;
+/* stop here, keep everything earned so far, and go somewhere else */
+function cashOut(dest){
+  if (!run) return; const earned = run.coins; run.paused = false; run.over = true; mode = 'over'; clearPrompt(); PR.max('bestScore', Math.round(run.score)); PR.checkAchievements(); PR.saveNow(); JV.bus.emit('game:state', { running:false });
+  hideOverlay(); showTitle(); JV.toast(`<i class="koban"></i>${fmt(earned)} 小判 from this journey are safely in your purse.`); if (dest) JV.shop.open(dest);
+}
+function pause(force){
+  if (!run || run.over || (mode !== 'playing' && mode !== 'paused')) return;
+  const on = force === undefined ? !run.paused : force; if (on === run.paused) return; run.paused = on;
+  if (on) { mode = 'paused'; sfx.pause(); setDeck(false); hero.set('sleep'); showOverlay(`<div class="panel pause"><h3>${bi('ひとやすみ','Paused')}</h3><p class="hint">Level ${run.level} · ${fmt(run.coins)} 小判 this run</p>
+      <div class="panel-nav col"><button class="btn gold big" id="pResume" autofocus>${bi('つづける','Resume')}</button><button class="btn secondary" id="pSound">♪ Sound</button><div class="cash-out"><span>${bi('ここまでにする','Stop here & keep your koban')}</span><div><button class="btn secondary sm" id="pShop">→ おみせ Shop</button><button class="btn secondary sm" id="pTitle">→ Title</button><button class="btn secondary sm" id="pQuit">Results</button></div></div></div></div>`, 'dim');
+    $('#pResume').onclick = () => pause(false); $('#pSound').onclick = () => showSound(() => { run.paused = false; pause(true); });
+    $('#pQuit').onclick = () => { run.paused = false; hideOverlay(); finish(false); }; $('#pShop').onclick = () => cashOut('shop'); $('#pTitle').onclick = () => cashOut(); }
+  else { hideOverlay(); mode = 'playing'; hero.set(hero.rest || 'ready'); setDeck(!run.pendingMiss); input.focus(); if (!run.cur && !run.pendingMiss && hero.state !== 'walkto') spawnPrompt(); }
+}
+G.isRunning = () => !!run && !run.over;
+G.pauseForTab = () => { if (G.isRunning() && !run.paused && mode === 'playing') pause(true); };
+function levelInfo(){ if (!run) return; const lv = sceneOf(run.level), was = run.paused; if (!was) { run.paused = true; mode = 'paused'; setDeck(false); }
+  showOverlay(`<div class="panel info"><div class="eyebrow">Level ${run.level}</div><div class="info-jp jp"><ruby>${lv.name}<rt>${lv.reading}</rt></ruby></div><p class="info-en">${escHTML(lv.en)}</p><p>${escHTML(lv.def)}</p><div class="panel-nav"><button class="btn gold" id="liBack" autofocus>${bi('もどる','Return')}</button></div></div>`, 'dim');
+  $('#liBack').onclick = () => { hideOverlay(); run.paused = false; mode = 'playing'; setDeck(!run.pendingMiss); input.focus(); }; }
+
+/* ================= abilities: correct answers charge a special move ================= */
+/* ================= the boss at the end of the road: one of four, each with its own trick ================= */
+const BOSSES = G.BOSSES = [
+  { id:'shogun', char:'samurai_sumi', lo:{ head:'kabuto', top:'shogun', hand:'naginata', legs:'suneate' }, aura:'inazuma', size:1.22, jp:'こがねのしょうぐん', en:'the Golden Shogun', tip:'Throws two words at once' },
+  { id:'oni',    char:'oni',   lo:{ hand:'kanabo' },      aura:'hinoko',  size:1.3,  jp:'あかおに',         en:'the Red Oni',          tip:'Stomps — words lurch downward' },
+  { id:'kyubi',  char:'kyubi', lo:{},                     aura:'foxfire', size:1.2,  jp:'きゅうびのきつね', en:'the Nine-Tailed Fox',  tip:'Hides words behind fox fire' },
+  { id:'ninja',  char:'ninja', lo:{ head:'hachi_kuro' },  aura:'yami',    size:1.15, jp:'かげのにんじゃ',   en:'the Shadow Ninja',     tip:'Fast words pay double' }
+];
+function bossSkill(dt){
+  const B = run.bossDef, c = run.cur; if (!B || !boss || !c) return;
+  run.skillT = (run.skillT||0) + dt; if (run.skillT < (run.skillNext||6)) return;
+  const cards = [run.cur, run.cur2].filter(Boolean), room = LH - 250;
+  if (B.id === 'oni') { if (c.y > room) return; boss.set('slash', { next:'ready' }); sfx.boss(); sfx.land(); shake = Math.max(shake, 12); cards.forEach(q => { q.y += 44; }); ps.dust(boss.x, boss.y, 16); ps.dust(hero.x, hero.y, 8); ps.text(LW/2, 118, 'STOMP!', { scale:4, col:'#ff8a6a', ttl:1.1 }); }
+  else if (B.id === 'kyubi') { const b = boss; b.set('cheer'); after(0.7, () => { if (boss === b && b.state === 'cheer') b.set('ready'); }); sfx.boss();
+    cards.forEach(q => { const e2 = q.el; e2.classList.add('veil'); after(1.5, () => e2.classList.remove('veil')); for (let i=0;i<12;i++) ps.add({ x:q.x + Math.random()*q.w, y:q.y + 20 + Math.random()*40, vy:-30-Math.random()*40, ttl:0.9, col:rand(['#7fd0ff','#bfe9ff','#ffffff']), shape:'star' }); });
+    ps.text(LW/2, 118, 'FOX FIRE!', { scale:4, col:'#9fe4ff', ttl:1.1 }); }
+  else if (B.id === 'ninja') { if (c.y < 30 || c.y > room) return; const nx = clamp(c.x + (Math.random() < 0.5 ? -1 : 1)*(120 + Math.random()*120), LW*0.22, Math.max(LW*0.22, LW - c.w - 20));
+    ps.dust(c.x + c.w/2, c.y + 30, 10, '#6a5a8a'); c.x = nx; c.el.style.left = nx + 'px'; ps.dust(nx + c.w/2, c.y + 30, 10, '#6a5a8a'); boss.set('slash', { next:'ready' }); sfx.dash(); ps.text(LW/2, 118, 'VANISH!', { scale:4, col:'#c9a6ff', ttl:1.1 }); }
+  else return;
+  run.skillT = 0; run.skillNext = 5 + Math.random()*4;
+}
+const ABIL = G.ABILITIES = {
+  kiai:     { jp:'きあい', en:'Focus', desc:'Words fall at half speed for 6 seconds.', need:null },
+  tokitome: { jp:'ときとめ', en:'Time Stop', desc:'Freezes every falling word for 5 seconds.', need:'irr', needText:'master the Irregular verbs' },
+  iyashi:   { jp:'いやしのかぜ', en:'Healing Wind', desc:'Restores one heart (or 50 小判 at full health).', need:'2', needText:'master the Ichidan verbs' },
+  issen:    { jp:'いっせん', en:'Lightning Slash', desc:'Cuts down every word on screen for you. A power of the Thunder Blade.', need:null, weapon:'raijin', needText:'wield the Thunder Blade (らいじんとう)' }
+};
+const abilOpen = id => { const a = ABIL[id]; return a.weapon ? PR.equipped('hand') === a.weapon : (!a.need || PR.catMastered(a.need)); };
+const curAbil = () => { const a = PR.settings().ability; return ABIL[a] && abilOpen(a) ? a : 'kiai'; };
+function updateKi(){ const b = $('#kiBar i'), btn = $('#btnKi'); if (!run || !b) return; const full = (run.ki||0) >= 1; b.style.width = Math.round(Math.min(1, run.ki||0)*100)+'%'; btn.classList.toggle('full', full); btn.disabled = !full;
+  if (JV.kb) JV.kb.sync(run.mode);
+  $('#kiName').textContent = ABIL[curAbil()].jp; $('#btnDir').textContent = run.mode === 'recall' ? 'EN→日' : '日→EN'; $('#hudCharm').classList.toggle('hidden', !run.omamori); }
+function banner(jp, en, cls=''){ const b = $('#bigBanner'); b.innerHTML = `<b>${jp}</b><small>${en}</small>`; b.className = 'big-banner ' + cls; void b.offsetWidth; b.classList.add('show'); }
+function flash(){ if (PR.settings().reduceMotion) return; const f = $('#stageFlash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
+function fireAbility(){
+  if (!run || run.over || run.paused || mode !== 'playing' || (run.ki||0) < 1) return; const id = curAbil(), a = ABIL[id]; run.ki = 0;
+  sfx.combo(4); sfx.slash(); shake = Math.max(shake, 8); hero.set('slash', { next:hero.rest || 'ready' }); banner(a.jp, a.en, 'abil'); ps.ring(hero.x, hero.y-60, '#fff7a8', 130); ps.confetti(hero.x, hero.y-70, 30);
+  if (id === 'kiai') run.slowUntil = T + 6;
+  else if (id === 'tokitome') { run.freezeUntil = T + 5; for (let i=0;i<40;i++) ps.add({ x:Math.random()*LW, y:Math.random()*LH*0.8, ttl:1.2, col:'#bfe9ff', shape:'star', size:1, fadeIn:0.2 }); }
+  else if (id === 'iyashi') { const max = run.diff === 'extreme' ? 1 : 3; if (run.lives < max) { run.lives = Math.min(max, run.lives+1); sfx.heart(); } else payCoins(50, hero.x, hero.y-80);
+    for (let i=0;i<24;i++) ps.add({ x:hero.x+(Math.random()-0.5)*130, y:hero.y-Math.random()*40, vy:-60-Math.random()*40, ttl:1.2, col:rand(['#8ff0a4','#d6ffd9','#ffffff']), shape:'heart' }); }
+  else if (id === 'issen') { flash(); [run.cur, run.cur2].forEach(q => { if (q) strike(q.x + q.w/2, q.y + 30); }); for (let i=0;i<10;i++) ps.add({ x:Math.random()*LW, y:Math.random()*LH*0.6, ttl:0.25, col:'#fff7a8', shape:'bolt', fade:false, delay:i*0.03 });
+    const second = run.cur2; if (second) correct(second, false); if (run.cur && run.correctLevel < NEED && mode === 'playing') correct(run.cur, false); }
+  updateHUD();
+}
+/* the longer the streak, the bigger the show */
+function onCorrectExtras(c, first, tier, cx, cy){
+  const wp = JV.items.perkOf(hero.sprite.L.hand); if (wp && run.combo > 0 && run.combo % wp.every === 0) weaponPerk(wp, cx, cy);
+  run.ki = Math.min(1, (run.ki||0) + (PR.hasTrait('charge') ? 1.25 : 1)/8*(1 + Math.min(0.6, run.combo*0.04)));
+  const cb = run.combo, lv = cb >= 30 ? 4 : cb >= 20 ? 3 : cb >= 10 ? 2 : cb >= 5 ? 1 : 0;
+  for (let i=1;i<=lv;i++) after(i*0.07, () => { ps.slash(cx+(Math.random()-0.5)*70, cy+(Math.random()-0.5)*44, 80+i*16, (i%2 ? 1 : -1)*38, ['#fff7a8','#ffb3c8','#9fe4ff','#c9a6ff'][i-1]); sfx.slash(); });
+  if (lv >= 2) for (let i=0;i<4+lv*2;i++) ps.add({ x:cx+(Math.random()-0.5)*170, y:cy+(Math.random()-0.5)*90, ttl:0.2, col:'#fff7a8', shape:'bolt', fade:false, delay:Math.random()*0.2 });
+  if (lv >= 3) ps.ring(cx, cy, '#ffd6f2', 96);
+  if (lv >= 4) { ps.confetti(cx, cy, 26); ps.ring(hero.x, hero.y-60, '#fff7a8', 150); for (let i=0;i<14;i++) ps.add({ x:hero.x+(Math.random()-0.5)*40, y:hero.y-10, vx:(Math.random()-0.5)*260, vy:-200-Math.random()*160, g:300, ttl:0.9, col:`hsl(${Math.random()*360} 90% 65%)`, shape:'star' }); }
+  const praise = { 5:['いいね！','Nice!'], 10:['すごい！','Amazing!'], 15:['さすが！','Brilliant!'], 20:['かんぺき！','Perfect!'], 30:['たつじん！','Masterful!'], 40:['かみわざ！','Godlike!'], 50:['でんせつ！','Legendary!'] }[cb];
+  if (praise) banner(praise[0], praise[1] + ' ×' + cb, 'c' + Math.min(4, lv));
+  /* now and then, something is lying by the road (after level 5; at most two per journey) */
+  if (run.level > 5 && run.found < 2 && Math.random() < 0.06) { const it = PR.rollLoot(['head','top','legs','hand','back','fx'], lootM()); if (it) { run.found++; sfx.unlock(it.rarity); ps.confetti(hero.x, hero.y-60, 26); ps.text(hero.x, hero.y-150, 'FOUND!', { scale:4, col:'#ffd24a', ttl:1.4 });
+      JV.toast(`✨ みつけた！ You found <b>${escHTML(it.name.jp)}</b> ${escHTML(it.name.en)} ${stars(it.rarity)}`, 5200); } }
+  petXp(first ? 1 : 0.3); if (tier) petXp(10);
+  if (pet && pet.state !== 'dash') { const p = pet; after(0.12, () => { if (pet !== p) return; p.set('cheer'); after(0.72, () => { if (pet === p && p.state === 'cheer') p.set('idle'); }); }); }
+}
+function toggleDir(){
+  if (!run || run.over) return; run.mode = run.mode === 'recall' ? 'meaning' : 'recall'; PR.setSetting('mode', run.mode);
+  input.placeholder = run.mode === 'meaning' ? 'Type the English meaning…' : 'かな・漢字・romaji…'; input.value = ''; sfx.tab();
+  if (mode !== 'playing') { updateHUD(); return; }
+  /* a new direction is a new challenge: the level starts over. Score, koban, hearts and streak are kept. */
+  $('#missFlash').classList.remove('show'); run.fireNext = false; beginLevel(run.level, true);
+  feedback((run.mode === 'meaning' ? '日本語 → English' : 'English → 日本語') + ' · むきをかえた — this level starts again', '');
+}
+
+/* ================= companions: little friends who follow you and grow as you master words ================= */
+const PETS = G.PETS = [
+  { id:'kitsune', char:'kitsune', jp:['こぎつね','わかぎつね','いなりぎつね'], en:['Fox Kit','Young Fox','Inari Fox'], skill:{ id:'fetch', n:5, every:[40,60], text:'Fox fire: finds 5 小判 every 40–60 seconds.' } },
+  { id:'tanuki',  char:'tanuki',  jp:['こだぬき','たぬき','おおだぬき'],       en:['Tanuki Cub','Tanuki','Great Tanuki'], skill:{ id:'ki', every:[40,60], text:'Belly drum: charges your ability by 20% every 40–60 seconds.' } },
+  { id:'neko',    char:'neko',    jp:['こねこ','ねこ','ふくねこ'],             en:['Kitten','Cat','Lucky Cat'], skill:{ id:'heal', every:[60,90], text:'Purr: restores half a heart every 60–90 seconds.' } },
+  { id:'kaeru',   char:'kaeru',   jp:['こがえる','かえる','がまのぬし'],       en:['Froglet','Frog','Toad Lord'], skill:{ id:'slow', every:[35,50], text:'Croak: slows falling words for 2.5 seconds every 35–50 seconds.' } },
+  { id:'usagi',   char:'usagi',   jp:['こうさぎ','うさぎ','つきうさぎ'],       en:['Bunny','Rabbit','Moon Rabbit'], skill:{ id:'bump', every:[10,20], text:'Hop: jumps up and bumps a falling word back up every 10–20 seconds, for extra time.' } },
+  { id:'shiba',   char:'shiba',   jp:['こいぬ','しばいぬ','ばんけん'],         en:['Puppy','Shiba','Guardian Dog'], skill:{ id:'fetch', n:3, every:[25,40], text:'Dig: finds 3 小判 every 25–40 seconds.' } }
+];
+let pet = null;
+G.petLook = id => { const d = PETS.find(p => p.id === id), st = PR.petStage(id), lo = {}; if (st === 2) lo.head = 'hachi_aka'; if (st === 3) lo.head = 'oukan'; return { def:d, stage:st, char:d.char, loadout:lo, size:[0.46,0.6,0.74][st-1], aura:st === 3 ? 'sparkle' : null }; };
+function spawnPet(){ const id = PR.S.pet; if (!id || !PR.S.pets[id] || !hero) { pet = null; return; } const k = G.petLook(id), x = pet ? pet.x : hero.x - 50;
+  pet = new Actor(k.char, k.loadout, { x, y:floorY, size:k.size }); pet.aura = k.aura; pet.rest = 'idle'; pet.petId = id; }
+G.refreshPet = spawnPet;
+function petXp(n){ const id = PR.S.pet; if (!id || !PR.S.pets[id]) return; const before = PR.petStage(id); PR.S.pets[id].xp = (PR.S.pets[id].xp||0) + n; PR.save();
+  const now = PR.petStage(id); if (now > before) { const d = PETS.find(p => p.id === id); sfx.unlock(3); banner('しんか！', `${d.en[before-1]} grew into ${d.en[now-1]}!`, 'abil'); spawnPet(); if (pet) ps.confetti(pet.x, pet.y-40, 40); } }
+function stepPet(dt){ if (!pet || !hero) return; const side = hero.flip ? -1 : 1, tx = hero.x - side*(50 + (hero.sprite.L.mount ? 16 : 0)); pet.flip = !!hero.flip;
+  if (pet.state !== 'dash') { if (Math.abs(tx - pet.x) > 80) pet.dashTo(tx); else pet.x += (tx - pet.x)*Math.min(1, dt*3); } pet.y = floorY; pet.update(dt); }
+
+/* ================= encounters on the road: optional challenges with their own rewards ================= */
+const ENC = [
+  { id:'chest',    jp:'たからばこ',     en:'A treasure chest',       text:'A lacquered chest sits beside the road. Its lock is a word puzzle.', n:1 },
+  { id:'traveler', jp:'なぞのたびびと', en:'A mysterious traveler', text:'“Answer my two riddles,” says the stranger, “and I shall introduce you to a friend.”', n:2 },
+  { id:'merchant', jp:'たびのあきんど', en:'A rare merchant',        text:'“For a clever customer, I keep a special price. Two words, and it is yours to consider.”', n:2 },
+  { id:'shrine',   jp:'かくれたほこら', en:'A hidden shrine',        text:'Moss covers a tiny roadside shrine. A wooden plaque asks a single question.', n:1 },
+  { id:'temple',   jp:'ふるいおてら',   en:'An abandoned temple',    text:'Three stone tablets guard what the monks left behind. One mistake and the door stays shut.', n:3 },
+  { id:'teahouse', jp:'とうげのちゃや', en:'A teahouse on the pass', text:'Steam rises from a kettle. “One word for a cup of tea,” says the old woman.', n:1 },
+  { id:'fortune',  jp:'おみくじ',       en:'A fortune stall',        text:'A box of paper fortunes rattles as you pass. One word, one draw.', n:1 },
+  { id:'festival', jp:'えんにち',       en:'A festival stall',       text:'Lanterns, drums and a prize booth. “Two words and you may pick from the top shelf!”', n:2 }
+];
+const ENC_ART = {
+  chest:    [[6,14,20,13,'#8a5a34'],[6,10,20,6,'#a26f3d'],[6,15,20,2,'#f2bf3e'],[14,13,4,6,'#f2bf3e'],[15,15,2,2,'#2a1f38'],[6,10,20,1,'#c99560'],[8,26,3,2,'#5a3524'],[21,26,3,2,'#5a3524']],
+  traveler: [[9,6,14,2,'#dfbd62'],[11,4,10,2,'#dfbd62'],[13,2,6,2,'#b8913c'],[12,8,8,6,'#f6c49d'],[13,10,2,2,'#2a1f38'],[17,10,2,2,'#2a1f38'],[9,14,14,13,'#5a4a7a'],[11,14,10,2,'#c8372f'],[23,12,2,16,'#8a5a34'],[10,27,5,2,'#3a2c4a'],[17,27,5,2,'#3a2c4a']],
+  merchant: [[4,10,12,14,'#5fa544'],[4,10,12,2,'#8fce62'],[6,14,3,3,'#f3ecd0'],[11,18,3,3,'#f3ecd0'],[17,5,10,2,'#dfbd62'],[18,7,8,6,'#f6c49d'],[20,9,2,2,'#2a1f38'],[24,9,1,2,'#2a1f38'],[16,13,12,13,'#2b63c6'],[16,13,12,2,'#ffffff'],[17,26,4,2,'#3a2c4a'],[23,26,4,2,'#3a2c4a'],[28,8,2,6,'#e9503a'],[28,10,2,2,'#ffd24a']],
+  shrine:   [[5,8,22,3,'#d83f2c'],[3,5,26,3,'#b8362a'],[8,11,3,17,'#d83f2c'],[21,11,3,17,'#d83f2c'],[8,14,16,2,'#d83f2c'],[13,18,6,8,'#8a8a96'],[12,17,8,2,'#6a6a78'],[14,21,4,3,'#2a1f38'],[2,28,28,2,'#6f9a45'],[6,26,3,2,'#8fce62'],[24,25,3,3,'#8fce62']],
+  temple:   [[2,9,28,3,'#4a5069'],[5,6,22,3,'#5a6282'],[9,3,14,3,'#6a7296'],[6,12,20,14,'#b9a57a'],[6,12,20,2,'#8a7a55'],[13,17,6,9,'#3a2c4a'],[8,15,3,5,'#6a5a3a'],[21,15,3,5,'#6a5a3a'],[3,26,26,3,'#8a8a96'],[4,28,3,2,'#6f9a45'],[20,22,4,1,'#6f9a45']]
+};
+function maybeEncounter(level, go){
+  if (!run.enc || !run.enc.includes(level)) return go();
+  const first = !PR.S.seen.enc, pool = ENC.filter(e => !run.encSeen.includes(e.id) && (e.id !== 'teahouse' || run.lives < maxLives()) && (e.id !== 'traveler' || PETS.some(p => !PR.S.pets[p.id]) || Math.random() < 0.3));
+  const e = first ? ENC[1] : rand(pool.length ? pool : ENC); PR.S.seen.enc = 1; PR.save(); run.encSeen.push(e.id); encounter(e, go);
+}
+G._encounter = id => encounter(ENC.find(e => e.id === id), () => { hideOverlay(); if (run && !run.over) mode = 'playing'; });
+function encounter(e, go){
+  mode = 'encounter'; sfx.achievement();
+  showOverlay(`<div class="panel enc"><div class="enc-top">${encPortrait(e)}<div><div class="eyebrow">であい · An encounter</div><h3>${e.jp}<small>${e.en}</small></h3><p>${e.text}</p></div></div>
+    <p class="hint">An optional challenge: ${e.n} word${e.n > 1 ? 's' : ''}, no time limit. Nothing is lost if you decline or miss.</p>
+    <div class="panel-nav"><button class="btn secondary" id="encNo" type="button">${bi('さきをいそぐ','Walk on')}</button><button class="btn gold big" id="encYes" type="button" autofocus>${bi('ちょうせん！','Accept')}</button></div></div>`, 'dim');
+  $('#encNo').onclick = go; $('#encYes').onclick = () => challenge(e, 0, go);
+}
+function challenge(e, i, go){
+  const v = rand(run.pool), field = run.custom ? 'dict' : (e.id === 'shrine' ? 'te' : rand(['dict','masu','te'])), label = formChip(field)[0], toEn = run.mode === 'meaning';
+  showOverlay(`<div class="panel enc"><div class="eyebrow">${e.jp} · ${i+1} / ${e.n}</div><div class="g-prompt f-${field}"><span class="g-en ${toEn ? 'jp' : ''}">${toEn ? jpHTML(v, field) : escHTML(v.meaning)}</span><span class="g-form">${escHTML(label)}</span></div>
+    <div class="g-input"><input id="encIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" lang="ja" placeholder="${toEn ? 'Type the English meaning…' : 'かな・漢字・romaji…'}" autofocus><button class="btn gold" id="encGo" type="button">OK</button></div><p class="hint">One try for each word. Take your time — nothing is falling.</p></div>`, 'dim');
+  let comp = false; const inp = $('#encIn'); inp.addEventListener('compositionstart', () => comp = true); inp.addEventListener('compositionend', () => comp = false);
+  const submitQ = () => { const val = inp.value; if (!L.normalize(val)) return;
+    if (toEn ? L.isEnglishCorrect(val, v) : (L.isCorrect(val, v, field) || (!v.noRomaji && L.isRomajiCorrect(val, v, field)))) { sfx.correct(4+i); PR.bump('correct'); PR.recordMastery(v, field, true); if (i+1 < e.n) challenge(e, i+1, go); else encReward(e, go); }
+    else { sfx.wrong(); encEnd(e, { title:'ざんねん…', sub:`The answer was <b>${toEn ? escHTML(v.meaning) : L.displayAnswerHTML(v, field)}</b>.` }, go); } };
+  $('#encGo').onclick = submitQ; inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing && !comp) { ev.preventDefault(); submitQ(); } });
+}
+/* ---------- pictures for encounters and rewards ---------- */
+const PORTRAIT = { traveler:'assets/portraits/traveler.png', merchant:'assets/portraits/merchant.png' };
+const art = spec => `<span class="art-frame"><canvas class="art pixel" width="96" height="96" data-art="${spec}"></canvas></span>`;
+const sparkArt = spec => `<div class="reward-art">${art(spec)}<i></i><i></i><i></i><i></i><i></i><i></i></div>`;
+const encPortrait = e => PORTRAIT[e.id] ? `<span class="art-frame big"><img src="${PORTRAIT[e.id]}" alt=""></span>` : `<span class="art-frame big"><canvas class="art pixel" width="96" height="96" data-art="enc:${e.id}"></canvas></span>`;
+function iconArt(c, id){
+  const g = new PX.G(), K = PX.C, hx = PX.hex, W = K.wood, Gd = K.gold, ink = hx('#2a1f38');
+  if (id === 'chest' || id === 'koban') {
+    g.part(() => { g.rrectS(22, 52, 52, 30, 3, W); g.rect(22, 62, 52, 3, Gd.b); g.rect(28, 52, 4, 30, Gd.d); g.rect(64, 52, 4, 30, Gd.d); });
+    if (id === 'koban') { [[30,26],[44,18],[58,24],[38,34],[52,36]].forEach(([x,y]) => g.part(() => { g.ovalS(x, y, 11, 14, Gd); g.vl(x+5, y+4, 6, Gd.d); })); g.part(() => { g.rrectS(20, 46, 56, 8, 2, ['#3a2c4a','#2a1f38','#1a1428']); }); }
+    else g.part(() => { g.dome(20, 32, 56, 20, ['#d9a56e','#b57a45','#85522b']); g.rect(20, 50, 56, 4, Gd.b); g.rect(27, 36, 4, 16, Gd.b); g.rect(65, 36, 4, 16, Gd.b); });
+    g.part(() => { g.rrectS(43, 48, 10, 12, 2, Gd); g.rect(47, 53, 2, 4, ink); });
+  } else if (id === 'shrine') {
+    g.part(() => g.rrectS(14, 78, 68, 8, 3, ['#a9de7a','#6f9a45','#4a6f2b']));
+    g.part(() => { g.rectS(28, 36, 6, 44, K.red); g.rect(28, 74, 6, 6, ink); }); g.part(() => { g.rectS(62, 36, 6, 44, K.red); g.rect(62, 74, 6, 6, ink); });
+    g.part(() => g.rectS(26, 46, 44, 5, K.red)); g.part(() => g.rrectS(20, 28, 56, 7, 2, K.red)); g.part(() => g.rrectS(15, 20, 66, 7, 3, ['#4b5069','#2b2e44','#1a1b2e']));
+    g.part(() => { g.rectS(43, 35, 10, 10, Gd); g.rect(46, 38, 4, 4, ink); });
+    g.part(() => { g.rrectS(42, 62, 12, 16, 2, K.steel); g.rect(45, 66, 6, 5, hx('#ffe08a')); g.rrectS(39, 58, 18, 5, 2, ['#8a8a96','#6a6a78','#4a4a58']); });
+  } else if (id === 'temple') {
+    g.part(() => { g.rrectS(12, 76, 72, 10, 2, ['#b9bcc8','#8a8a96','#62626e']); g.hl(14, 80, 68, hx('#62626e')); });
+    g.part(() => { g.rectS(24, 48, 48, 29, ['#fff3dc','#e8d8b4','#c0a878']); g.rect(42, 58, 12, 19, hx('#3a2c4a')); g.rect(43, 59, 4, 17, hx('#5a456e')); g.rectS(27, 48, 4, 29, K.red); g.rectS(65, 48, 4, 29, K.red); });
+    g.part(() => { g.poly([[8,50],[26,34],[70,34],[88,50]], hx('#4b5069')); g.rim(8, 33, 82, 18, ['#6a7090','#4b5069','#2b2e44']); g.rect(8, 48, 80, 3, hx('#2b2e44')); });
+    g.part(() => { g.rectS(34, 26, 28, 9, ['#fff3dc','#e8d8b4','#c0a878']); });
+    g.part(() => { g.poly([[24,28],[38,14],[58,14],[72,28]], hx('#4b5069')); g.rim(24, 13, 50, 16, ['#6a7090','#4b5069','#2b2e44']); });
+    g.part(() => { g.rect(47, 6, 2, 9, Gd.b); g.p(47, 5, Gd.l); });
+    [[16,74],[76,73],[30,84]].forEach(([x,y]) => { g.p(x, y, hx('#6f9a45')); g.p(x+1, y, hx('#8fce62')); });
+  } else if (id === 'teahouse' || id === 'tea') {   /* a cup of green tea and three-color dango */
+    g.part(() => g.rrectS(16, 76, 64, 7, 3, W));
+    g.part(() => { g.rrectS(22, 46, 36, 30, 8, ['#ffffff','#e9e2d2','#b9ad98']); g.rect(25, 49, 30, 5, hx('#8fbf5a')); g.rect(25, 49, 30, 1, hx('#b9dc86')); g.rect(22, 63, 36, 3, hx('#4f8fe0')); });
+    g.part(() => g.line(70, 40, 70, 76, W.d, 2));
+    [['#ffd6e6','#f79ab1','#c86a86'], ['#ffffff','#f4f1ea','#cfc7b0'], ['#d6f0b0','#8fbf5a','#5f8a3a']].forEach((r, i) => g.part(() => g.ovalS(64, 42 + i*10, 12, 10, r)));
+    [[32,36],[36,28],[32,20],[44,38],[48,30],[44,22]].forEach(([x, y]) => { g.p(x, y, hx('#ffffff')); g.p(x, y+1, hx('#e8e0d0')); g.p(x+1, y+2, hx('#ffffff')); });
+  } else if (id === 'fortune') {   /* an omikuji box with fortune sticks */
+    g.part(() => { g.line(45, 30, 36, 8, hx('#e8d8b4'), 2); g.line(48, 30, 50, 5, hx('#fff3dc'), 2); g.line(51, 30, 62, 11, hx('#e8d8b4'), 2); g.rect(35, 6, 3, 3, hx('#d83f2c')); g.rect(49, 3, 3, 3, hx('#d83f2c')); g.rect(61, 9, 3, 3, hx('#d83f2c')); });
+    g.part(() => { g.rrectS(30, 28, 36, 54, 4, K.red); g.rect(30, 36, 36, 3, Gd.b); g.rect(30, 73, 36, 3, Gd.b); g.rect(40, 44, 16, 24, hx('#fff3d0')); g.rect(47, 47, 2, 18, ink); g.rect(43, 50, 10, 2, ink); g.rect(43, 59, 10, 2, ink); });
+    g.part(() => g.rrectS(42, 24, 12, 6, 2, ['#4b5069','#2b2e44','#1a1b2e']));
+  } else if (id === 'festival') {   /* a red festival lantern */
+    g.part(() => { g.rect(46, 6, 4, 10, ink); g.rrectS(37, 14, 22, 6, 2, ['#4b5069','#2b2e44','#1a1b2e']); });
+    g.part(() => { g.ovalS(24, 18, 48, 54, K.red); [28, 38, 48, 58].forEach(y => g.hl(28, y, 40, hx('#b8362a'))); g.rect(41, 30, 14, 30, hx('#ffe9a8')); g.rect(47, 33, 2, 24, ink); g.rect(43, 38, 10, 2, ink); g.rect(43, 50, 10, 2, ink); });
+    g.part(() => { g.rrectS(37, 70, 22, 6, 2, ['#4b5069','#2b2e44','#1a1b2e']); g.rect(46, 76, 4, 5, Gd.b); g.rect(44, 81, 8, 5, Gd.d); });
+  } else {   /* omamori charm */
+    g.part(() => { g.line(48, 30, 48, 14, hx('#ffffff'), 2); g.ovalS(44, 10, 9, 8, ['#ffffff','#f4f1ea','#cfc7b0']); });
+    g.part(() => { g.rrectS(32, 28, 32, 50, 5, K.red); g.rect(36, 30, 24, 3, Gd.b); g.rect(38, 40, 20, 28, hx('#fff3d0')); g.rect(46, 44, 4, 20, ink); g.rect(42, 48, 12, 3, ink); g.rect(42, 58, 12, 3, ink); });
+  }
+  const tmp = document.createElement('canvas'); tmp.width = PX.FW; tmp.height = PX.FH; g.toCanvas(tmp); c.drawImage(tmp, 0, 0);
+}
+function paintArts(){
+  $$('canvas[data-art]', overlay).forEach(cv => { const i = cv.dataset.art.indexOf(':'), kind = i < 0 ? cv.dataset.art : cv.dataset.art.slice(0, i), id = cv.dataset.art.slice(i+1), c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, 96, 96);
+    const P = AN.pose('idle', 0.2, 1.37, 0, 'walk'); P.by = 0; P.eyes = 'happy'; P.mouth = 'open'; P.aL = -2.4; P.aR = 2.4; P.item = 0.3; P.oy = 0;
+    const blit = (sp, dy) => { const img = sp.draw(P), mt = sp.mount(P); if (mt) { c.drawImage(mt.canvas, 0, 4); c.drawImage(img, 0, 4 - mt.lift); } else c.drawImage(img, 11, 20 - dy, 74, 74, 0, 0, 96, 96); };   /* zoom in on the figure */
+    try {
+      if (kind === 'char') blit(new R.Sprite(id, PR.loadout(id)), 4);
+      else if (kind === 'pet') { const k = G.petLook(id); blit(new R.Sprite(k.char, k.loadout), 2); }
+      else if (kind === 'item') { const it = JV.items.byId[id], base = JV.items.compatible(it, JV.characters.byId[PR.char()]) ? PR.char() : 'samurai_kin'; blit(new R.Sprite(base, { [it.slot]: id }), 4); }
+      else iconArt(c, id);
+    } catch (err) { console.error('art failed', cv.dataset.art, err); } });
+}
+function encEnd(e, r, go, extra=''){
+  showOverlay(`<div class="panel enc reward-panel"><div class="eyebrow">${e.jp}</div>${r.art ? sparkArt(r.art) : ''}<h3 class="rw-title">${r.title}</h3>${r.sub ? `<p class="rw-sub">${r.sub}</p>` : ''}${extra}
+    <div class="panel-nav"><span></span><button class="btn gold big" id="encOn" type="button" autofocus>${bi('すすむ','Travel on')} →</button></div></div>`, 'dim'); $('#encOn').onclick = go; }
+function encReward(e, go){
+  sfx.unlock(3); const mult = DIFF[run.diff].mult, nm = it => `${escHTML(it.name.jp)} <small>${escHTML(it.name.en)}</small>`;
+  const shopPool = (lo, hi) => JV.items.list.filter(i => !i.secret && !i.free && !i.dropOnly && i.slot !== 'mount' && i.rarity >= lo && i.rarity <= hi && !PR.ownsItem(i.id));
+  if (e.id === 'chest') { const n = Math.round((80 + 20*run.level)*mult); PR.earn(n, 'chest'); run.coins += n; return encEnd(e, { art:'koban', title:`<i class="koban"></i>${n} 小判`, sub:'The chest was full of koban!' }, go); }
+  if (e.id === 'traveler') { const left = PETS.filter(p => !PR.S.pets[p.id]);
+    if (left.length) { const p = rand(left); PR.addPet(p.id); spawnPet(); return encEnd(e, { art:'pet:'+p.id, title:`${p.jp[0]} <small>${p.en[0]}</small>`, sub:'A new companion joined you! <span>Choose companions in キャラクター → おとも.</span>' }, go); }
+    const it = PR.rollLoot(['head','back','legs'], lootM()); return encEnd(e, it ? { art:'item:'+it.id, title:nm(it), sub:`${stars(it.rarity)} A gift from the traveler.` } : { title:'ありがとう', sub:'The traveler bows and walks on.' }, go); }
+  if (e.id === 'teahouse') { if (run.lives < maxLives()) { run.lives = Math.min(maxLives(), run.lives + 1); sfx.heart(); updateHUD(); return encEnd(e, { art:'tea', title:'♥ +1 <small>One heart restored</small>', sub:'Hot tea and three-color dango.' }, go); }
+    const n = Math.round(40*mult); PR.earn(n, 'tea'); run.coins += n; return encEnd(e, { art:'tea', title:`<i class="koban"></i>${n} 小判`, sub:'“You look well already — take this for the road.”' }, go); }
+  if (e.id === 'fortune') { const r = Math.random(), f = r < 0.2 ? ['だいきち','Great blessing', 150, true] : r < 0.6 ? ['きち','Blessing', 70, false] : ['しょうきち','Small blessing', 30, false], n = Math.round(f[2]*mult); PR.earn(n, 'fortune'); run.coins += n; if (f[3]) run.ki = 1; else if (r >= 0.6) run.omamori = 1; updateHUD();
+    return encEnd(e, { art:'fortune', title:`${f[0]} <small>${f[1]}</small>`, sub:`<i class="koban"></i>${n} 小判${f[3] ? ' · ability fully charged' : r >= 0.6 ? ' · and a charm that forgives your next miss' : ''}` }, go); }
+  if (e.id === 'festival') { const it = PR.rollLoot(['head','hand','back'], lootM()); if (it) return encEnd(e, { art:'item:'+it.id, title:nm(it), sub:`${stars(it.rarity)} A prize from the top shelf!` }, go);
+    const n = Math.round(90*mult); PR.earn(n, 'festival'); run.coins += n; return encEnd(e, { art:'koban', title:`<i class="koban"></i>${n} 小判`, sub:'You already have every prize, so the stall pays in koban.' }, go); }
+  if (e.id === 'shrine') { run.ki = 1; run.omamori = 1; updateHUD(); return encEnd(e, { art:'charm', title:'おまもり <small>Lucky charm</small>', sub:'Ability charged · your next miss is forgiven.' }, go); }
+  if (e.id === 'temple') { const pool = shopPool(3, 5), r = Math.max(3, PR.rollRarity(lootM())), tier = pool.filter(i => i.rarity === r), it = pool.length ? rand(tier.length ? tier : pool) : null; if (it) PR.grant('item', it.id, 'temple');
+    return encEnd(e, it ? { art:'item:'+it.id, title:nm(it), sub:`${stars(it.rarity)} The temple's treasure is yours.` } : { title:'からっぽ', sub:'You already own every treasure here.' }, go); }
+  const pool = shopPool(3, 4).filter(i => i.price), it = pool.length ? rand(pool) : null; if (!it) return encEnd(e, { title:'うりきれ', sub:'“You already own everything I carry!”' }, go);
+  const deal = Math.max(10, Math.round(it.price*0.4/10)*10), can = PR.coins() >= deal;
+  encEnd(e, { art:'item:'+it.id, title:nm(it), sub:`${stars(it.rarity)} Today only: <s>${fmt(it.price)}</s> <b><i class="koban"></i>${fmt(deal)}</b>` }, go, `<div class="rw-buy"><button class="btn gold" id="encBuy" type="button" ${can ? '' : 'disabled'}>${can ? 'かう · Buy' : 'Not enough 小判'}</button></div>`);
+  const b = $('#encBuy'); if (b) b.onclick = () => { if (!PR.spend(deal)) return; PR.grant('item', it.id, 'deal'); sfx.purchase(); b.textContent = '✓ まいどあり！'; b.disabled = true; };
+}
+/* ================= lightning bolts, the flame sword's fireball, and the livelier backdrops ================= */
+const bolts = [];
+function strike(x, y){
+  const pts = [[x + (Math.random()-0.5)*80, -12]], n = 10;
+  for (let i=1;i<n;i++){ const t = i/n; pts.push([x + (1-t)*(Math.random()-0.5)*170, t*y]); } pts.push([x, y]);
+  const forks = []; for (let f=0; f<3; f++){ const a = pts[2 + Math.floor(Math.random()*6)], dir = Math.random() < 0.5 ? -1 : 1, fp = [a]; let fx = a[0], fy = a[1]; for (let j=0;j<3;j++){ fx += dir*(18+Math.random()*34); fy += 14+Math.random()*28; fp.push([fx, fy]); } forks.push(fp); }
+  bolts.push({ pts, forks, t:0, ttl:0.46 });
+}
+function drawBolts(dt){
+  for (let i=bolts.length-1; i>=0; i--) { const b = bolts[i]; b.t += dt; if (b.t >= b.ttl) { bolts.splice(i, 1); continue; }
+    const a = (b.t < 0.09 || (b.t > 0.15 && b.t < 0.25)) ? 1 : Math.max(0, 1 - b.t/b.ttl)*0.55;   /* two flickers, then a fading afterglow */
+    const path = (p, w, col) => { ctx.beginPath(); ctx.moveTo(p[0][0], p[0][1]); for (let j=1;j<p.length;j++) ctx.lineTo(p[j][0], p[j][1]); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.lineJoin = 'miter'; ctx.stroke(); };
+    path(b.pts, 18, `rgba(255,236,130,${0.22*a})`); path(b.pts, 8, `rgba(255,247,168,${0.75*a})`); path(b.pts, 3, `rgba(255,255,255,${a})`);
+    b.forks.forEach(f => { path(f, 5, `rgba(255,247,168,${0.5*a})`); path(f, 2, `rgba(255,255,255,${0.9*a})`); }); }
+}
+/* the flame sword: the next word to fall is hit by a fireball and curls up like a burnt scroll */
+function launchFireball(c){ if (!run || run.over || mode !== 'playing' || run.cur !== c || run.pendingMiss) return; hero.set('slash', { next:hero.rest || 'ready' }); sfx.dash(); sfx.slash(); run.fb = { c, x:hero.x + 22, y:hero.y - 72 }; }
+function stepFireball(dt){
+  const f = run.fb; if (!f) return; const c = f.c; if (run.cur !== c && run.cur2 !== c) { run.fb = null; return; }
+  const tx = c.x + c.w/2, ty = c.y + 34, dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy) || 1, sp = 640*dt;
+  for (let i=0;i<5;i++) ps.add({ x:f.x + (Math.random()-0.5)*14, y:f.y + (Math.random()-0.5)*14, vx:(Math.random()-0.5)*50, vy:(Math.random()-0.5)*50 + 16, ttl:0.22+Math.random()*0.28, col:rand(['#ffffff','#fff3a8','#ffd24a','#ff9a3a','#f0564e']), size:rand([2,3,3,4]) });
+  if (d <= sp + 8) { run.fb = null; shake = Math.max(shake, 9); sfx.boss(); ps.ring(tx, ty, '#ffb347', 100); ps.ring(tx, ty, '#fff3a8', 56);
+    for (let i=0;i<34;i++) ps.add({ x:tx + (Math.random()-0.5)*c.w*0.9, y:ty + (Math.random()-0.5)*44, vx:(Math.random()-0.5)*190, vy:-70-Math.random()*190, g:240, ttl:0.6+Math.random()*0.7, col:rand(['#ffd24a','#ff7a3a','#f0564e','#3a2010','#1a0f08']), size:rand([1,2,2,3]) });
+    ps.text(tx, ty - 56, 'SIZZLE!', { scale:4, col:'#ff9a3a', ttl:1.2 }); correct(c, false, true); return; }
+  f.x += dx/d*sp; f.y += dy/d*sp;
+}
+function burnCard(e){ const h = e.offsetHeight; e.style.setProperty('--h', h + 'px'); e.style.height = h + 'px'; e.classList.add('burn'); after(1.1, () => e.remove()); }
+/* a little more life in each place: birds by day; fireflies, twinkling and shooting stars by night */
+const SKY = { 1:1, 2:1, 4:1, 6:1, 7:1, 9:1, 12:1, 15:1, 18:1, 19:1, 20:1 }, ambAccs = [{}, {}, {}, {}, {}];
+function ambientAll(dt){
+  const sc = sceneOf(bgLevel), idx = JV.LEVELS.indexOf(sc), alt = isAlt(bgLevel), night = alt && sc.altTime[1] === 'Night', list = [sc.amb];
+  if (night) { if (idx !== 5 && idx !== 10) list.push({ type:'fireflies' }); if (SKY[idx] || idx === 16) list.push({ type:'twinkle' }, { type:'shooting', rate:7 }); }
+  else { if (SKY[idx] || (alt && idx === 8)) list.push({ type:'birds', rate:(idx === 6 || idx === 15) ? 5 : 8 }); if ([3, 4, 11, 13, 14].includes(idx)) list.push({ type:'butterflies' }); if (!alt && idx === 8) list.push({ type:'twinkle' }); }
+  list.forEach((cfg, i) => { if (cfg) FX.ambient(cfg, amb, LW, LH, dt, i ? ambAccs[i] : ambAcc); });
+}
+/* ================= weapon talents: every third correct answer in a row ================= */
+function weaponPerk(p, cx, cy){
+  const n = Array.isArray(p.coins) ? randInt(p.coins[0], p.coins[1]) : p.coins, hx = hero.x, hy = hero.y - 60, r0 = run;
+  const A = o => ps.add(o), R = (a, b) => a + Math.random()*(b-a), many = (k, f) => { for (let i=0;i<k;i++) f(i); };
+  after(0.2, () => { if (run !== r0 || run.over) return; payCoins(n, cx, cy - 20); ps.text(cx, cy - 96, p.en.toUpperCase() + ' +' + n, { scale:4, col:'#ffe08a', ttl:1.5 }); ps.ring(cx, cy, '#fff7c2', 84); ps.ring(hero.x, hero.y - 60, '#ffe08a', 110); });
+  if (p.slow) run.slowUntil = Math.max(run.slowUntil||0, T + p.slow); if (p.ki) run.ki = Math.min(1, (run.ki||0) + p.ki);
+  if (PR.settings().reduceMotion) return;
+  switch (p.fx) {
+    case 'fireball': run.fireNext = true; many(14, () => A({ x:hx + R(-16,30), y:hy + R(-30,20), vx:R(-30,60), vy:R(-160,-60), ttl:R(0.4,0.8), col:rand(['#ffd24a','#ff7a3a','#f0564e','#fff3a8']), shape:'star' })); ps.ring(hx, hy, '#ff9a3a', 120); break;
+    case 'bolt': flash(); strike(cx, cy); after(0.13, () => strike(cx + R(-70,70), cy + R(-10,30))); banner('らいげき！', 'Thunderclap', 'abil'); ps.ring(cx, cy, '#ffffff', 170); shake = Math.max(shake, 13); sfx.boss(); many(10, i => A({ x:cx + R(-12,12), y:cy - 20 - i*42, ttl:0.3, col:i%2 ? '#fff7a8' : '#ffffff', shape:'bolt', fade:false, size:2, delay:i*0.012 })); ps.ring(cx, cy, '#fff7a8', 110); many(12, () => A({ x:cx, y:cy, vx:R(-240,240), vy:R(-240,60), g:300, ttl:0.6, col:'#9fe4ff', shape:'star' })); break;
+    case 'petal': many(36, () => A({ x:R(0,LW), y:R(-40,60), vx:R(-60,-10), vy:R(60,150), wob:40, wobF:2, ph:R(0,6), ttl:R(1.6,2.6), col:rand(['#ffd6e6','#f79ab1','#ffffff']), shape:'petal' })); ps.ring(hx, hy, '#ffd6e6', 120); break;
+    case 'leaf': many(16, () => A({ x:cx + R(-90,90), y:cy + R(-60,10), vx:R(-80,80), vy:R(20,110), wob:30, wobF:3, ph:R(0,6), ttl:R(1,1.6), col:rand(['#ee5a2e','#f79a3a','#ffd27a','#8fce62']), shape:'leaf' })); break;
+    case 'frost': many(26, () => A({ x:R(0,LW), y:R(0,LH*0.7), vy:R(10,40), ttl:R(0.9,1.5), col:rand(['#ffffff','#bfe9ff','#9fe4ff']), shape:'star', fadeIn:0.2 })); ps.ring(cx, cy, '#bfe9ff', 120); break;
+    case 'fire': shake = Math.max(shake, 5); many(22, () => A({ x:cx + R(-50,50), y:cy + R(-10,30), vx:R(-40,40), vy:R(-200,-80), ttl:R(0.5,0.9), col:rand(['#ffd24a','#ff7a3a','#f0564e','#fff3a8']), shape:'star' })); break;
+    case 'moon': ps.ring(hx, hy, '#fff3a8', 170); ps.ring(cx, cy, '#ffffff', 90); many(18, () => A({ x:R(0,LW), y:R(0,LH*0.6), ttl:R(0.8,1.4), col:rand(['#ffffff','#fff3a8']), shape:'star', fadeIn:0.3 })); break;
+    case 'meteor': shake = Math.max(shake, 7); many(8, i => A({ x:R(LW*0.3,LW), y:R(-60,0), vx:R(-520,-380), vy:R(380,520), ttl:0.9, col:rand(['#ffd6f2','#fff3a8','#bfe9ff']), shape:'star', size:2, delay:i*0.07 })); break;
+    case 'star': many(30, () => A({ x:R(0,LW), y:R(0,LH*0.5), vx:R(-30,30), vy:R(10,50), ttl:R(1,1.8), col:rand(['#ffffff','#fff3a8','#c9a6ff','#bfe9ff']), shape:'star', fadeIn:0.2 })); break;
+    case 'shadow': many(18, () => A({ x:cx + R(-80,80), y:cy + R(-50,40), vx:R(-30,30), vy:R(-40,10), ttl:R(0.6,1), col:rand(['#5a3fa0','#c9a6ff','#2a2148']), shape:'star' })); ps.ring(cx, cy, '#c9a6ff', 100); break;
+    case 'quake': shake = Math.max(shake, 12); sfx.land(); ps.dust(hx, hero.y, 16); ps.dust(cx, LH - 20, 12); break;
+    case 'firework': many(3, i => after(i*0.14, () => { ps.burst(R(LW*0.25, LW*0.8), R(60, 180), 22, { cols:[rand(['#f0564e','#ffd24a','#6cbf4b','#4f8fe0','#f79ab1']), '#ffffff'], s0:90, s1:230, g:160, ttl:1, shape:'star' }); sfx.coin(); })); break;
+    case 'note': many(8, i => A({ x:hx + R(-20,40), y:hy, vx:R(-30,60), vy:R(-120,-60), ttl:1.1, col:rand(['#ffd24a','#ffffff','#9fe4ff']), shape:'heart', delay:i*0.05 })); break;
+    case 'coin': ps.burst(cx, cy, 14, { cols:['#f2bf3e','#ffe08a'], s0:80, s1:220, g:380, ttl:0.9, shape:'star' }); break;
+    case 'water': case 'rain': many(18, () => A({ x:cx + R(-120,120), y:cy + R(-120,-40), vy:R(160,300), ttl:R(0.4,0.7), col:rand(['#bfe9ff','#6fc8f5','#ffffff']) })); break;
+    case 'gust': many(12, i => A({ x:hx - 20, y:hy + R(-30,30), vx:R(260,480), vy:R(-20,20), ttl:0.5, col:'#ffffff', alpha:0.7, delay:i*0.02 })); break;
+    case 'sun': case 'glow': ps.ring(hx, hy, '#ffd27a', 120); many(10, () => A({ x:hx + R(-40,40), y:hy + R(-40,40), vy:R(-50,-10), ttl:0.9, col:rand(['#ffd27a','#fff3a8']), shape:'star' })); break;
+    default: ps.burst(cx, cy, 8, { cols:['#ffffff','#ffe08a'], s0:60, s1:160, ttl:0.5, shape:'star' });
+  }
+}
+/* ================= companion skills: each little friend helps in its own way, on its own timer ================= */
+const petDef = () => pet ? PETS.find(p => p.id === pet.petId) : null;
+function stepPetSkill(dt){
+  const d = petDef(); if (!d || !d.skill || !run.cur || run.pendingMiss) return;
+  if (run.petNext == null) { run.petT = 0; run.petNext = d.skill.every[0] + Math.random()*(d.skill.every[1] - d.skill.every[0]); }
+  run.petT += dt; if (run.petT < run.petNext) return;
+  if (petSkill(d)) run.petNext = null;
+}
+function petSkill(d){
+  const s = d.skill, c = run.cur, p = pet, hop = () => { p.set('cheer'); after(0.72, () => { if (pet === p && p.state === 'cheer') p.set('idle'); }); }, say = (t, col) => ps.text(p.x, p.y - 80, t, { scale:3, col, ttl:1.3 });
+  if (s.id === 'bump') { if (!c || c.y < 130) return false; const mx = c.x + c.w/2; p.x = clamp(mx, 40, LW - 40); hop();
+    [run.cur, run.cur2].forEach(q => { if (q) { q.y = Math.max(-10, q.y - 115); q.el.classList.remove('danger'); } });
+    for (let i=0;i<10;i++) ps.add({ x:mx + (Math.random()-0.5)*20, y:p.y - 30 - i*((p.y - c.y - 60)/10), ttl:0.45, col:rand(['#ffffff','#ffd6f2','#fff3a8']), shape:'star', delay:i*0.02 });
+    ps.ring(mx, c.y + 50, '#ffd6f2', 70); ps.text(mx, c.y + 20, 'BUMP!', { scale:3, col:'#ffd6f2', ttl:1.1 }); sfx.land(); sfx.correct(6); return true; }
+  if (s.id === 'heal') { if (run.lives >= maxLives()) return false; run.lives = Math.min(maxLives(), run.lives + 0.5); hop(); sfx.heart(); say('$ +1/2', '#ff6b81'); for (let i=0;i<8;i++) ps.add({ x:p.x + (Math.random()-0.5)*50, y:p.y - 20, vy:-60-Math.random()*50, ttl:1.1, col:'#ff8aa0', shape:'heart' }); updateHUD(); return true; }
+  if (s.id === 'fetch') { hop(); payCoins(s.n, p.x, p.y - 30); say('+' + s.n, '#ffd24a'); return true; }
+  if (s.id === 'ki') { if ((run.ki||0) >= 1) return false; run.ki = Math.min(1, (run.ki||0) + 0.2); hop(); say('KI +20%', '#fff7a8'); sfx.combo(1); updateHUD(); return true; }
+  if (s.id === 'slow') { run.slowUntil = Math.max(run.slowUntil||0, T + 2.5); hop(); say('SLOW!', '#8ff0a4'); ps.ring(p.x, p.y - 30, '#8ff0a4', 90); return true; }
+  return false;
+}
+/* Restart: an in-game dialog (browser confirm boxes are blocked in some app shells) */
+function askRestart(){
+  if (!G.isRunning()) return showTitle();
+  const was = run.paused; run.paused = true; mode = 'paused'; setDeck(false);
+  showOverlay(`<div class="panel pause"><h3>${bi('やりなおす？','Restart?')}</h3><p class="hint" style="text-align:center">The ${fmt(run.coins)} 小判 you earned on this journey are already saved.</p>
+    <div class="panel-nav col"><button class="btn gold big" id="rsGo" type="button">${bi('もういちど','Restart journey')}</button><button class="btn secondary" id="rsTitle" type="button">${bi('タイトルへ','Back to title')}</button><button class="btn secondary" id="rsKeep" type="button" autofocus>${bi('つづける','Keep playing')}</button></div></div>`, 'dim');
+  const end = () => { run.paused = false; run.over = true; PR.max('bestScore', Math.round(run.score)); PR.checkAchievements(); PR.saveNow(); JV.bus.emit('game:state', { running:false }); };
+  $('#rsGo').onclick = () => { end(); startRun(); };
+  $('#rsTitle').onclick = () => { end(); hideOverlay(); showTitle(); };
+  $('#rsKeep').onclick = () => { if (was) { run.paused = false; pause(true); } else { hideOverlay(); run.paused = false; mode = 'playing'; setDeck(!run.pendingMiss); input.focus(); } };
+}
+let autoTh = false;
+function setTheatre(on){ $('#gameCard').classList.toggle('theatre', on); document.body.classList.toggle('theatre-on', on); layout(); }
+function initExtras(){
+  $('#btnDir').onclick = toggleDir; $('#btnKi').onclick = () => { fireAbility(); input.focus(); };
+  input.addEventListener('keydown', e => { if (e.key === 'Tab' && run && !run.over && mode === 'playing') { e.preventDefault(); fireAbility(); } });
+}
+
+/* ================= hub (shop / wardrobe / records) ================= */
+G.enterHub = () => { $('#gameCard').classList.add('in-hub'); hubEl.classList.remove('hidden'); };
+G.leaveHub = () => { $('#gameCard').classList.remove('in-hub'); hubEl.classList.add('hidden'); AU.context('adventure'); AU.ambience(false); showTitle(); layout(); };
+
+/* ================= boot ================= */
+G.init = () => {
+  wrap = $('#stageWrap'); stage = $('#stage'); canvas = $('#stageCanvas'); ctx = canvas.getContext('2d'); overlay = $('#overlay'); promptLayer = $('#promptLayer'); hud = $('#hud'); deck = $('#deck'); input = $('#answer'); hubEl = $('#hub');
+  let composing = false; input.addEventListener('compositionstart', () => composing = true); input.addEventListener('compositionend', () => composing = false);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && !composing) { e.preventDefault(); submit(); } });
+  $('#btnSubmit').onclick = () => { submit(); input.focus(); };
+  $('#btnPause').onclick = () => pause();
+  $('#btnRestart').onclick = askRestart;
+  $('#btnTheatre').onclick = () => { $('#gameCard').classList.toggle('theatre'); document.body.classList.toggle('theatre-on', $('#gameCard').classList.contains('theatre')); layout(); };
+  $('#levelBtn').onclick = levelInfo; $('#btnBoard').onclick = () => { if (run && !run.over) { const was = run.paused; run.paused = true; mode = 'paused'; setDeck(false); showLeaderboard(() => { hideOverlay(); run.paused = was; if (!was) { mode = 'playing'; setDeck(!run.pendingMiss); input.focus(); } }); } };
+  $('#btnFuri').onclick = () => { PR.setSetting('script', PR.settings().script === 'furigana' ? 'kanji' : 'furigana'); updateHUD(); if (run && run.cur && run.mode === 'meaning') $('.p-main', run.cur.el).innerHTML = jpHTML(run.cur.v, run.cur.field); };
+  $('#btnSound').onclick = () => { if (run && !run.over && !run.paused) { run.paused = true; mode = 'paused'; setDeck(false); showSound(() => { hideOverlay(); run.paused = false; mode = 'playing'; setDeck(!run.pendingMiss); input.focus(); }); } };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#gameCard').classList.contains('theatre')) $('#btnTheatre').click(); else if (mode === 'playing' || mode === 'paused') pause(); } });
+  initTitlePlay();
+  initExtras();
+  if (window.ResizeObserver) new ResizeObserver(layout).observe(wrap); window.addEventListener('resize', layout);
+  JV.bus.on('coins:changed', syncCoins); JV.bus.on('loadout:changed', () => { if (mode === 'title') { G.refreshHero(); spawnPet(); const c = hero.sprite.def, w = $('#titleWho'); if (w) w.innerHTML = `${escHTML(c.name.jp)} <small>${escHTML(c.name.short||c.name.en)}</small>`; } });
+  layout(); showTitle(); requestAnimationFrame(loop);
+};
+G.layout = layout;
+G._frame = frame; G._level = n => beginLevel(n); G._state = () => ({ mode, run, hero, boss, LW, scale, U, floorY, tm });   // dev / test hooks
+})();

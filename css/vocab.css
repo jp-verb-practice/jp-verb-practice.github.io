@@ -1,0 +1,134 @@
+/* ことばの旅人 — 単語 (Vocabulary) tab. Every selector is scoped under .view-vocab.
+   Builds on app.css tokens/components: paper cards, navy ink, gold for the active choice,
+   chunky frames with hard offset shadows. */
+.view-vocab{--vb-frame:var(--navy);--vb-soft:var(--paper-2);--vb-gold-bg:#fff3c9;--vb-gold-ink:#3a2e12}
+body.dark .view-vocab{--vb-frame:var(--line-2);--vb-gold-bg:#3a3214;--vb-gold-ink:#ffeeb8}
+
+.view-vocab .vocab-wrap{display:grid;gap:16px;min-width:0}
+.view-vocab .card{min-width:0}
+.view-vocab p{margin:0}
+
+/* ---------- headings ---------- */
+.view-vocab .vocab-heading{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 0 12px;line-height:1.5}
+.view-vocab .vocab-heading .jp{font-size:1.02em}
+.view-vocab .vocab-heading-en{font-size:.72em;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.view-vocab .vocab-heading-en::before{content:"·";margin-right:10px;color:var(--gold-d)}
+.view-vocab .vocab-head{border:var(--px) solid var(--vb-frame);box-shadow:0 5px 0 var(--shadow);padding:16px 20px 18px}
+.view-vocab .vocab-head .vocab-heading{margin:2px 0 0;font-size:1.7rem}
+.view-vocab .vocab-head .gold-rule{max-width:340px}
+.view-vocab .vocab-head p{max-width:780px;color:var(--ink-2)}
+.view-vocab .vocab-hint{font-size:12.5px;line-height:1.45;color:var(--ink-2);font-weight:600}
+
+/* ---------- banners ---------- */
+.view-vocab .vocab-lock{border:var(--px) solid var(--red-d);border-radius:10px;background:var(--red);color:#fff;padding:9px 14px;box-shadow:0 4px 0 var(--shadow)}
+.view-vocab .vocab-notice{display:flex;align-items:center;gap:12px;font-size:13.5px;line-height:1.5}
+.view-vocab .vocab-notice p{flex:1 1 auto}
+.view-vocab .vocab-notice .btn{flex:0 0 auto;color:inherit;border-color:currentColor}
+
+/* ---------- game vocabulary (source chooser) ---------- */
+.view-vocab .vocab-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.view-vocab .vocab-choice{position:relative;display:grid;align-content:start;gap:1px;text-align:left;min-height:104px;padding:12px 16px 14px;
+  border:var(--px) solid var(--vb-frame);border-radius:12px;background:var(--card);color:var(--ink);box-shadow:0 4px 0 var(--shadow);
+  transition:transform .07s,box-shadow .07s,filter .12s}
+.view-vocab .vocab-choice:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.03)}
+.view-vocab .vocab-choice:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 var(--shadow)}
+.view-vocab .vocab-choice:disabled{opacity:.5;cursor:not-allowed}
+.view-vocab .vocab-choice-jp{font-size:15px;font-weight:800;color:var(--red);line-height:2;padding-right:74px}
+.view-vocab .vocab-choice-jp rt{font-size:.6em}
+body.dark .view-vocab .vocab-choice:not(.active) .vocab-choice-jp{color:var(--sakura)}
+.view-vocab .vocab-choice-title{font-size:20px;font-weight:900;line-height:1.2}
+.view-vocab .vocab-choice small{margin-top:4px;font-size:12.5px;font-weight:700;line-height:1.4;color:var(--ink-2);overflow-wrap:anywhere}
+.view-vocab .vocab-choice.active{background:linear-gradient(#ffe08a,#ecb53c);color:#3a2605;border-color:#7a5310;box-shadow:0 4px 0 #7a5310}
+.view-vocab .vocab-choice.active:active:not(:disabled){box-shadow:0 1px 0 #7a5310}
+.view-vocab .vocab-choice.active .vocab-choice-jp{color:#8a2a16}
+.view-vocab .vocab-choice.active small{color:#5a4010}
+.view-vocab .vocab-choice-badge{position:absolute;top:10px;right:10px;border-radius:999px;background:var(--navy);color:var(--gold-l);
+  padding:2px 10px;font-size:11px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+.view-vocab .vocab-source-select{margin-top:14px;max-width:520px}
+
+/* ---------- forms ---------- */
+.view-vocab .vocab-field{display:grid;gap:5px;font-size:12.5px;font-weight:800;color:var(--ink-2);min-width:0}
+.view-vocab .vocab-field input,.view-vocab .vocab-field select,.view-vocab .vocab-manager-bar input,.view-vocab .vocab-manager-bar select{width:100%;min-width:0;font-size:15px;font-weight:600;color:var(--ink)}
+.view-vocab input::placeholder{color:var(--ink-3);opacity:1}
+.view-vocab input:disabled,.view-vocab select:disabled{opacity:.6;cursor:not-allowed}
+.view-vocab .vocab-label-line{display:flex;align-items:baseline;gap:6px}
+.view-vocab .vocab-add-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.view-vocab .vocab-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.view-vocab .vocab-form .wide{grid-column:1/-1}
+.view-vocab .vocab-actions,.view-vocab .vocab-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.view-vocab .vocab-actions{margin-top:14px}
+
+/* ---------- upload ---------- */
+.view-vocab .vocab-drop{position:relative;display:grid;justify-items:start;gap:8px;padding:14px;border:var(--px) dashed var(--line-2);border-radius:12px;background:var(--vb-soft);transition:background .15s,border-color .15s}
+.view-vocab .vocab-drop.drag{border-style:solid;border-color:var(--gold-d);background:var(--vb-gold-bg)}
+.view-vocab .vocab-drop-copy{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;line-height:1.3}
+.view-vocab .vocab-drop-copy strong{font-size:15px}
+.view-vocab .vocab-drop-copy span{font-size:12.5px;color:var(--ink-2)}
+.view-vocab .vocab-browse{cursor:pointer}
+.view-vocab .vocab-drop input:focus-visible + .vocab-browse{outline:3px solid var(--gold);outline-offset:1px}
+.view-vocab .vocab-file-names{max-width:100%;font-size:13px;font-weight:800;line-height:1.4;overflow-wrap:anywhere}
+.view-vocab .vocab-file-names:empty{display:none}
+.view-vocab .vocab-example{margin-top:12px;padding:11px 12px;border:2px solid var(--line);border-radius:10px;background:var(--vb-soft)}
+.view-vocab .vocab-example-title{margin-bottom:7px;font-size:12.5px;font-weight:900}
+.view-vocab .vocab-example .vocab-hint{margin-top:8px}
+.view-vocab .vocab-mini-table{display:grid;grid-template-columns:1.25fr 1fr 1fr;border:2px solid var(--line-2);border-radius:8px;overflow:hidden;font-size:12px;background:var(--card)}
+.view-vocab .vocab-mini-table span{min-width:0;padding:5px 8px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.view-vocab .vocab-mini-table span:nth-child(3n){border-right:0}
+.view-vocab .vocab-mini-table span:nth-last-child(-n+3){border-bottom:0}
+.view-vocab .vocab-mini-table .head{font-weight:900;background:var(--paper-3)}
+
+/* ---------- manage ---------- */
+.view-vocab .vocab-manager-bar{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr);gap:10px}
+.view-vocab .vocab-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:12px 0;padding:8px 10px;border:2px solid var(--line);border-radius:10px;background:var(--vb-soft)}
+.view-vocab .vocab-meta strong{font-size:15px}
+.view-vocab .vocab-history{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.view-vocab .vocab-controls{display:grid;gap:10px;margin-bottom:12px}
+.view-vocab .vocab-verb-add{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr 1fr .8fr auto;gap:8px;align-items:end}
+.view-vocab .vocab-verb-add .btn{min-height:38px;white-space:nowrap}
+.view-vocab .vocab-tablewrap{max-height:540px;background:var(--card)}
+.view-vocab .vocab-table{min-width:540px}
+.view-vocab .vocab-table.verbs{min-width:940px}
+.view-vocab .vocab-table th,.view-vocab .vocab-table td{padding:6px 8px;vertical-align:middle}
+.view-vocab .vocab-table thead th{border-bottom:var(--px) solid var(--gold);white-space:nowrap}
+.view-vocab .vocab-table td input,.view-vocab .vocab-table td select{width:100%;min-width:104px;font-size:15px}
+.view-vocab .vocab-table td:first-child input{min-width:170px}
+.view-vocab .vocab-table td select{min-width:116px}
+.view-vocab .vocab-table td:last-child,.view-vocab .vocab-table th:last-child{width:1%;white-space:nowrap}
+.view-vocab .vocab-sort{appearance:none;border:0;border-radius:6px;background:transparent;padding:2px 4px;margin:-2px -4px;font-weight:900;letter-spacing:inherit;text-align:left;color:inherit}
+.view-vocab .vocab-sort:hover{color:var(--red);text-decoration:underline;text-underline-offset:3px}
+.view-vocab .vocab-sort.active{color:var(--red)}
+body.dark .view-vocab .vocab-sort:hover,body.dark .view-vocab .vocab-sort.active{color:var(--gold-l)}
+.view-vocab .vocab-empty{padding:26px 16px;text-align:center;color:var(--ink-2);font-weight:700}
+
+/* ---------- status (sticks to the bottom of the viewport so it is visible from any card) ---------- */
+.view-vocab .vocab-status{position:sticky;bottom:12px;z-index:5;justify-self:start;max-width:100%;padding:8px 14px 8px 12px;
+  border:var(--px) solid var(--vb-frame);border-left-width:10px;border-radius:10px;background:var(--card);color:var(--ink);
+  font-size:14px;font-weight:800;line-height:1.4;box-shadow:0 4px 0 var(--shadow);overflow-wrap:anywhere;cursor:pointer}
+.view-vocab .vocab-status:empty{display:none}
+.view-vocab .vocab-status.good{border-color:var(--ok)}
+.view-vocab .vocab-status.error{border-color:var(--bad)}
+
+/* ---------- responsive ---------- */
+@media (max-width:980px){
+  .view-vocab .vocab-verb-add{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .view-vocab .vocab-verb-add .btn{grid-column:1/-1;justify-self:start}
+}
+@media (max-width:860px){
+  .view-vocab .vocab-add-grid{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .view-vocab .vocab-choices,.view-vocab .vocab-manager-bar,.view-vocab .vocab-form{grid-template-columns:1fr}
+  .view-vocab .vocab-form .wide{grid-column:auto}
+  .view-vocab .vocab-verb-add{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .view-vocab .vocab-history{margin-left:0}
+  .view-vocab .vocab-head .vocab-heading{font-size:1.4rem}
+  .view-vocab .vocab-notice{flex-direction:column;align-items:flex-start}
+}
+@media (max-width:480px){
+  .view-vocab .card{padding:13px 12px}
+  .view-vocab .vocab-choice{min-height:0}
+  .view-vocab .vocab-actions .btn{flex:1 1 auto}
+}
+@media (prefers-reduced-motion:reduce){
+  .view-vocab .vocab-choice,.view-vocab .vocab-drop{transition:none}
+}

@@ -1,0 +1,10 @@
+{
+  "name": "ことばの旅人",
+  "short_name": "ことばの旅人",
+  "description": "A pixel-art Japanese verb adventure.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#141a33",
+  "theme_color": "#141a33",
+  "icons": [{ "src": "assets/icon.png", "sizes": "512x512", "type": "image/png" }]
+}

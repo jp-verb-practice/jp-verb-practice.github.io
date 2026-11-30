@@ -1,0 +1,211 @@
+/* ことばの旅人 — 勉強 (Study) tab. Every selector is scoped under .view-study.
+   Builds on the app.css tokens: washi-paper cards, navy ink frames, hard offset shadows. */
+.view-study{
+  --st-frame:var(--navy);
+  --st-rt:var(--indigo);
+  --st-audio:var(--indigo);
+  --st-soft:var(--paper);
+  --st-contrast-bg:#e3ecfb; --st-contrast-line:#b9cbef;
+  --st-head-bg:var(--navy-2); --st-head-ink:#fff6dd;
+  --st-zebra:rgba(211,193,154,.16);
+}
+body.dark .view-study{
+  --st-frame:var(--line-2);
+  --st-rt:var(--sky);
+  --st-audio:var(--gold-l);
+  --st-soft:var(--paper-2);
+  --st-contrast-bg:#1d2c5c; --st-contrast-line:#3d55a3;
+  --st-head-bg:var(--paper-3); --st-head-ink:var(--gold-l);
+  --st-zebra:rgba(124,196,232,.05);
+}
+
+/* ---------- Japanese legibility: real weights only, clear tinted furigana ---------- */
+.view-study .jp{font-synthesis:none;font-weight:500;letter-spacing:.01em;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
+.view-study b.jp,.view-study .jp b{font-weight:600}
+.view-study rt{font-family:var(--font-jp);font-size:.6em;font-weight:500;letter-spacing:.015em;color:var(--st-rt);text-shadow:none;user-select:none}
+
+/* ---------- top row: title + furigana toggle ---------- */
+.view-study .study-top{display:flex;align-items:flex-end;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin:6px 2px 12px}
+.view-study .study-title{margin:0;display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;line-height:1.7}
+.view-study .study-title .jp{font-size:26px;font-weight:700;color:var(--ink)}
+.view-study .study-title rt{font-size:.42em}
+.view-study .furigana-toggle{
+  display:inline-flex;align-items:center;gap:8px;margin-left:auto;min-height:40px;padding:4px 14px 4px 5px;
+  border:var(--px) solid var(--st-frame);border-radius:999px;background:var(--card);color:var(--ink);
+  font-weight:900;font-size:14px;line-height:1.2;white-space:nowrap;box-shadow:0 3px 0 var(--shadow);
+  transition:transform .07s,box-shadow .07s
+}
+.view-study .furigana-toggle:hover{background:var(--paper-2)}
+.view-study .furigana-toggle:active{transform:translateY(2px);box-shadow:0 1px 0 var(--shadow)}
+.view-study .furi-glyph{
+  width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;
+  font-size:16px;font-weight:700;border:2px solid var(--gold-d);background:var(--gold);color:#3a2605
+}
+/* Solid in both states: Off swaps the badge to a quiet ink chip instead of fading the control. */
+.view-study .furigana-toggle[aria-pressed="false"] .furi-glyph{background:var(--paper-3);border-color:var(--line-2);color:var(--ink-2)}
+
+/* ---------- intro ---------- */
+.view-study .group-intro{
+  margin:0 0 16px;padding:13px 16px;line-height:1.65;border-radius:10px;
+  background:linear-gradient(105deg,var(--paper-2),var(--card));
+  border:2px solid var(--line-2);border-left:6px solid var(--gold);box-shadow:4px 4px 0 var(--shadow)
+}
+.view-study .inline-learn{font-weight:800;text-decoration-thickness:1px;text-underline-offset:3px}
+
+/* ---------- cards ---------- */
+.view-study .card{
+  border:var(--px) solid var(--st-frame);box-shadow:5px 5px 0 var(--shadow);
+  background-image:radial-gradient(circle at 8% 0%,rgba(236,181,60,.10),transparent 34%),
+    repeating-linear-gradient(118deg,rgba(181,126,23,.035) 0 2px,transparent 2px 11px)
+}
+.view-study .rule-grid{align-items:stretch}
+.view-study .study-card,.view-study .table-card{margin-top:18px}
+.view-study .rule-head{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;margin:0 0 10px;padding-bottom:7px;border-bottom:3px solid var(--line);line-height:1.7}
+.view-study .rule-head-jp{font-size:22px;font-weight:700;color:var(--ink)}
+.view-study .rule-head rt{font-size:.46em}
+.view-study .rule-card.g1 .rule-head{border-bottom-color:#b9cbef}
+.view-study .rule-card.g2 .rule-head{border-bottom-color:#bfd9a8}
+.view-study .rule-card.irr .rule-head{border-bottom-color:#f2b8aa}
+body.dark .view-study .rule-card.g1 .rule-head{border-bottom-color:#3d55a3}
+body.dark .view-study .rule-card.g2 .rule-head{border-bottom-color:#44702f}
+body.dark .view-study .rule-card.irr .rule-head{border-bottom-color:#8a3a2c}
+.view-study .rule{background:var(--st-soft);border:2px solid var(--line);border-radius:8px;padding:9px 12px;margin:9px 0;line-height:1.9}
+.view-study .rule .jp,.view-study .callout .jp{font-size:1.2em}
+.view-study .contrast-rule{background:var(--st-contrast-bg);border-color:var(--st-contrast-line)}
+.view-study .callout{margin-top:9px;line-height:1.9}
+.view-study .callout rt{color:inherit;opacity:.82}
+
+/* ---------- flash card ---------- */
+.view-study .study-card{position:relative;text-align:center;overflow:hidden;padding-top:20px}
+.view-study .study-card::before{content:"";position:absolute;left:0;right:0;top:0;height:6px;background:var(--gold)}
+.view-study .study-card::after{
+  content:"勉";position:absolute;right:16px;top:20px;width:38px;height:38px;border-radius:6px;display:grid;place-items:center;
+  background:var(--red);color:#fff;font-family:var(--font-jp);font-size:22px;font-weight:700;line-height:1;
+  transform:rotate(6deg);box-shadow:2px 2px 0 var(--red-d);pointer-events:none
+}
+.view-study .study-card .rule-head{justify-content:center;border-bottom:0;margin-bottom:2px;padding-bottom:0}
+.view-study .study-card-body{min-height:206px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.view-study .study-meaning{font-size:20px;font-weight:700;color:var(--ink-2);overflow-wrap:anywhere}
+.view-study .study-big{font-size:clamp(40px,11vw,56px);font-weight:600;line-height:1.35;margin:10px 0 4px;color:var(--ink);max-width:100%}
+.view-study .study-big rt{font-size:.36em;font-weight:600;letter-spacing:.04em}
+.view-study .study-dict-line{display:inline-flex;align-items:flex-end;justify-content:center;gap:14px;max-width:100%;flex-wrap:wrap}
+.view-study .study-dict-line .audio-icon{margin-bottom:.22em}
+.view-study .study-forms{display:flex;justify-content:center;align-items:stretch;gap:12px;flex-wrap:wrap;margin-top:12px}
+.view-study .form-audio-pill{
+  display:inline-flex;align-items:center;gap:8px;min-height:54px;padding:6px 16px;border-radius:999px;
+  background:var(--st-soft);border:2px solid var(--line-2);box-shadow:0 3px 0 var(--shadow);font-weight:800
+}
+.view-study .form-audio-pill .audio-icon{margin-right:-8px}
+.view-study .form-label{font-size:14px;font-weight:700;color:var(--red)}
+body.dark .view-study .form-label{color:var(--sakura)}
+.view-study .form-text{font-size:22px;font-weight:600;line-height:1.5}
+.view-study .pill.group-form-pill{display:inline-flex;align-items:center;justify-content:center;min-width:118px;min-height:54px;padding:6px 16px;font-size:15px;box-shadow:0 3px 0 var(--shadow)}
+.view-study .study-mastery{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px}
+.view-study .study-mastery-label{font-size:11px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+.view-study .study-mastery .pip{font-size:12px;padding:4px 7px;min-width:26px}
+.view-study .study-card-actions{display:flex;justify-content:center;margin-top:16px}
+.view-study .study-empty{color:var(--ink-2);margin:0}
+
+/* ---------- mastery pips ---------- */
+.view-study .mastery{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.view-study .pip{
+  display:inline-block;min-width:22px;padding:3px 5px;border-radius:6px;text-align:center;
+  font-size:11px;font-weight:700;line-height:1;letter-spacing:0;cursor:default;
+  border:2px solid var(--line-2);background:transparent;color:var(--ink-3)
+}
+.view-study .pip.t1{background:#c8803a;border-color:#8f5722;color:#fff}
+.view-study .pip.t2{background:#aab4c2;border-color:#76828f;color:#2b221b}
+.view-study .pip.t3{background:var(--gold);border-color:var(--gold-d);color:#3a2605}
+
+/* ---------- audio buttons ---------- */
+.view-study .audio-icon{
+  flex:0 0 auto;width:34px;height:34px;min-width:34px;padding:0;border-radius:50%;display:inline-grid;place-items:center;
+  border:2px solid var(--st-frame);background:var(--card);color:var(--st-audio);box-shadow:0 2px 0 var(--st-frame);
+  transition:transform .07s,box-shadow .07s,background-color .12s,color .12s;-webkit-tap-highlight-color:transparent
+}
+.view-study .audio-icon svg{width:17px;height:17px;display:block;fill:currentColor;pointer-events:none}
+.view-study .audio-icon svg .wave{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.view-study .audio-icon:hover,.view-study .audio-icon:focus-visible{background:var(--gold-l);color:#201915}
+.view-study .audio-icon:active{transform:translateY(2px);box-shadow:0 0 0 var(--st-frame)}
+.view-study .audio-icon.is-playing{background:var(--gold);color:#201915}
+.view-study .audio-icon.is-playing .wave{animation:study-wave .7s steps(2,end) infinite}
+.view-study .audio-icon.is-unavailable{animation:study-nope .4s ease both}
+.view-study .study-main-audio{width:44px;height:44px;min-width:44px;box-shadow:0 3px 0 var(--st-frame)}
+.view-study .study-main-audio svg{width:22px;height:22px}
+/* ます / て controls stay collapsed until the exact recording has been verified. */
+.view-study .optional-form-audio.pending{visibility:hidden;width:1px;min-width:0;height:1px;padding:0;border:0;margin:0;box-shadow:none;pointer-events:none}
+.view-study .dict-audio-word{border-radius:6px}
+@media (hover:none),(pointer:coarse){
+  .view-study .dict-audio-word{cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-decoration-thickness:2px;text-decoration-color:var(--line-2);text-underline-offset:5px}
+}
+@keyframes study-wave{50%{opacity:.25}}
+@keyframes study-nope{20%{transform:translateX(-3px)}45%{transform:translateX(3px)}70%{transform:translateX(-2px)}100%{transform:none}}
+
+/* ---------- table controls ---------- */
+.view-study .study-controls{display:flex;align-items:flex-end;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}
+.view-study .study-controls-title{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+.view-study .study-controls .rule-head{border-bottom:0;margin:0;padding:0}
+.view-study .study-controls-tools{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-left:auto}
+.view-study .cycle-control{
+  min-height:40px;min-width:154px;padding:6px 14px;border:var(--px) solid var(--st-frame);border-radius:10px;
+  background:var(--card);color:var(--ink);font-weight:900;white-space:nowrap;box-shadow:0 3px 0 var(--shadow);
+  transition:transform .07s,box-shadow .07s
+}
+.view-study .cycle-control:hover{background:var(--paper-2)}
+.view-study .cycle-control:active{transform:translateY(2px);box-shadow:0 1px 0 var(--shadow)}
+.view-study .cycle-control[data-group="1"]{background:#e3ecfb;color:#23407f}
+.view-study .cycle-control[data-group="2"]{background:#e6f2dc;color:#3d6522}
+.view-study .cycle-control[data-group="irr"]{background:#fde3dc;color:#9c2c1c}
+body.dark .view-study .cycle-control[data-group="1"]{background:#23346a;color:#cfe0ff}
+body.dark .view-study .cycle-control[data-group="2"]{background:#27421c;color:#d2efbd}
+body.dark .view-study .cycle-control[data-group="irr"]{background:#57231a;color:#ffd0c6}
+.view-study .verb-search{width:220px;min-height:40px;border:var(--px) solid var(--st-frame);border-radius:10px;font-weight:700;-webkit-appearance:none;appearance:none}
+.view-study .verb-search::placeholder{color:var(--ink-3);opacity:1}
+
+/* ---------- verb table ---------- */
+.view-study .tablewrap{margin-top:12px;border:var(--px) solid var(--st-frame);background:var(--card);-webkit-overflow-scrolling:touch}
+.view-study .tablewrap:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+.view-study .study-table{min-width:780px}
+.view-study .study-table thead th{padding:0;background:var(--st-head-bg);color:var(--st-head-ink);border-bottom:0;box-shadow:inset 0 -3px 0 var(--gold),1px 0 0 var(--st-head-bg);white-space:nowrap;z-index:2}
+.view-study .sort-btn{
+  display:flex;align-items:center;gap:6px;width:100%;padding:10px 12px 12px;border:0;background:none;color:inherit;
+  font-size:13px;font-weight:900;letter-spacing:.04em;text-align:left;cursor:pointer;user-select:none
+}
+.view-study .sort-btn::after{content:"↕";font-size:11px;opacity:.4}
+.view-study th[aria-sort="ascending"] .sort-btn::after{content:"▲";opacity:1;color:var(--gold)}
+.view-study th[aria-sort="descending"] .sort-btn::after{content:"▼";opacity:1;color:var(--gold)}
+.view-study .sort-btn:hover{color:var(--gold-l)}
+body.dark .view-study .sort-btn:hover{color:#fff}
+.view-study .sort-btn:focus-visible{outline-offset:-3px}
+.view-study .study-table td{padding:7px 12px;vertical-align:middle}
+.view-study .study-table tbody tr:nth-child(even){background:var(--st-zebra)}
+.view-study .study-table tbody tr:hover{background:rgba(236,181,60,.16)}
+.view-study .study-table tbody tr:last-child td{border-bottom:0}
+.view-study .study-table td.jp{font-size:20px;white-space:nowrap}
+.view-study .meaning-cell{min-width:150px;overflow-wrap:anywhere}
+.view-study .form-cell{display:flex;align-items:center;gap:8px;min-height:44px;line-height:1.5}
+.view-study .empty-row td{text-align:center;color:var(--ink-2);padding:26px 12px}
+.view-study .empty-row:hover{background:none}
+
+/* ---------- small screens ---------- */
+@media (max-width:620px){
+  .view-study .card{padding:14px 12px;box-shadow:4px 4px 0 var(--shadow)}
+  .view-study .study-title .jp{font-size:22px}
+  .view-study .rule-head-jp{font-size:20px}
+  .view-study .study-card::after{right:10px;top:16px;width:32px;height:32px;font-size:18px}
+  .view-study .study-card .rule-head{padding:0 40px}
+  .view-study .study-forms{gap:10px}
+  .view-study .form-text{font-size:20px}
+  .view-study .study-controls-tools{width:100%;margin-left:0}
+  .view-study .cycle-control{min-width:0;flex:0 0 auto}
+  .view-study .verb-search{flex:1 1 120px;width:auto;min-width:0}
+  .view-study .study-table{min-width:650px}
+  .view-study .study-table td,.view-study .sort-btn{padding-left:8px;padding-right:8px}
+  .view-study .study-table td.jp{font-size:18px}
+  .view-study .study-table .pill{font-size:11px;padding:2px 7px}
+  .view-study .meaning-cell{min-width:92px;max-width:128px;font-size:14px;line-height:1.3}
+}
+@media (prefers-reduced-motion:reduce){
+  .view-study .audio-icon,.view-study .furigana-toggle,.view-study .cycle-control{transition:none}
+  .view-study .audio-icon.is-playing .wave,.view-study .audio-icon.is-unavailable{animation:none}
+}

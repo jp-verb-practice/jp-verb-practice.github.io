@@ -15,6 +15,7 @@ This project includes third-party materials that remain subject to their respect
 Third-party resources used in the project include:
 
 * Tofugu/WaniKani Japanese Vocabulary Pronunciation Audio corpus, licensed under CC BY-SA 4.0.
+* Grade 1 vocabulary selected from the NINJAL textbook vocabulary data (Shimamura Naomi, 1983), licensed under CC BY 4.0.
 * Music tracks credited within the application.
 * Japanese verb instructional material credited within the application.
 
