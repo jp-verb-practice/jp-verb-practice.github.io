@@ -1,21 +1,27 @@
 /* ことばの旅人 — audio.
-   Music: the three original tracks, played as a continuous playlist that never restarts
-   when you change level or open a menu; the shop cross-fades to its own theme and back.
+   Music: two playlists (Calm: the three original tracks; Adventure: three livelier ones). Whatever is
+   playing keeps playing when you change level or open a menu; only the Sound panel changes the song.
    Sound effects: synthesized with Web Audio (koto-like plucks on a Japanese pentatonic
    scale, taiko thumps, wooden clicks, wind chimes) so there are no extra files to load. */
 (function(){
 'use strict';
 const JV = window.JV, AU = JV.audio = {};
 const TRACKS = AU.TRACKS = [
-  { id:'simple',  title:'Simple Mornings',  artist:'lloom',            src:'assets/audio/simple-mornings.mp3' },
-  { id:'living',  title:'Living Horizons',  artist:'Ian Aisling',      src:'assets/audio/living-horizons.mp3' },
-  { id:'kunisaki',title:'Kunisaki',         artist:'Jonathan Doherty', src:'assets/audio/kunisaki.mp3' }
+  { id:'simple',   list:'calm',      title:'Simple Mornings',   artist:'lloom',            src:'assets/audio/simple-mornings.mp3' },
+  { id:'living',   list:'calm',      title:'Living Horizons',   artist:'Ian Aisling',      src:'assets/audio/living-horizons.mp3' },
+  { id:'kunisaki', list:'calm',      title:'Kunisaki',          artist:'Jonathan Doherty', src:'assets/audio/kunisaki.mp3' },
+  { id:'ishikari', list:'adventure', title:'Ishikari Lore',     artist:'Kevin MacLeod',    src:'assets/audio/ishikari-lore.m4a' },
+  { id:'calladv',  list:'adventure', title:'Call to Adventure', artist:'Kevin MacLeod',    src:'assets/audio/call-to-adventure.m4a' },
+  { id:'dragon',   list:'adventure', title:'Dragon and Toast',  artist:'Kevin MacLeod',    src:'assets/audio/dragon-and-toast.m4a' }
 ];
-const LISTS = { adventure:[0,1,2], shop:[2] };
-const els = [], pos = { adventure:0, shop:0 };
-let ctxName = 'adventure', cur = -1, started = false, paused = true, fadeRaf = 0;
+/* playlists: the three original tracks are "Calm"; the livelier ones are "Adventure" */
+AU.PLAYLISTS = [['calm','しずか','Calm'],['adventure','ぼうけん','Adventure'],['all','ぜんぶ','All']];
+const els = [];
+let cur = -1, started = false, paused = true, fadeRaf = 0;
 const st = () => JV.progress.settings();
 const musicVol = () => (st().musicOn ? st().music : 0) * 0.5;
+const listName = () => { const p = st().playlist; return p === 'adventure' || p === 'all' ? p : 'calm'; };
+const listOf = () => { const n = listName(); return TRACKS.map((t, i) => i).filter(i => n === 'all' || TRACKS[i].list === n); };
 
 function el(i){ if (!els[i]) { const a = new Audio(); a.preload = 'auto'; a.src = TRACKS[i].src; a.volume = 0; a.addEventListener('ended', () => { if (i === cur) next(); }); els[i] = a; } return els[i]; }
 function fadeAll(){
@@ -28,21 +34,28 @@ function fadeAll(){
   fadeRaf = requestAnimationFrame(step);
 }
 function play(i){ cur = i; const a = el(i); if (!paused && st().musicOn) { const p = a.play(); if (p && p.catch) p.catch(() => {}); } fadeAll(); JV.bus.emit('music:track', TRACKS[i]); }
-function next(){ const list = LISTS[ctxName]; pos[ctxName] = (pos[ctxName]+1) % list.length; const i = list[pos[ctxName]]; el(i).currentTime = 0; play(i); }
-/* switch playlists (adventure ↔ shop) with a cross-fade; the track you left keeps its place */
-AU.context = name => { if (!LISTS[name] || (name === ctxName && cur >= 0)) { ctxName = name; if (cur < 0 && started) play(LISTS[name][pos[name]]); return; } ctxName = name; if (started) play(LISTS[name][pos[name]]); };
-AU.start = () => { started = true; paused = false; AU.unlock(); if (cur < 0) play(LISTS[ctxName][pos[ctxName]]); else play(cur); };
+function next(){ const list = listOf(), i = list[(list.indexOf(cur) + 1) % list.length]; el(i).currentTime = 0; play(i); }
+/* Opening the shop, the character page or the records no longer changes the song: once music is going it simply keeps going.
+   (The name is kept because the rest of the game still calls it when you move about.) */
+AU.context = () => { if (started && cur < 0) play(listOf()[0]); };
+AU.start = () => { started = true; paused = false; AU.unlock(); play(cur < 0 ? listOf()[0] : cur); };
 AU.pause = () => { paused = true; fadeAll(); };
 AU.resume = () => { if (!started) return; paused = false; if (cur >= 0) play(cur); };
-AU.refresh = () => { if (st().musicOn && started && !paused && cur >= 0) { const p = el(cur).play(); if (p && p.catch) p.catch(() => {}); } fadeAll(); if (master) master.gain.value = st().sfxOn ? st().sfx : 0; };
+AU.refresh = () => { if (st().musicOn && started && !paused && cur >= 0) { const p = el(cur).play(); if (p && p.catch) p.catch(() => {}); } fadeAll(); if (master) master.gain.value = sfxGain(); };
 AU.nowPlaying = () => cur >= 0 ? TRACKS[cur] : null;
-AU.skip = () => { if (started) next(); };
+AU.playlist = listName;
+AU.skip = () => { if (!started) AU.start(); else next(); };
+AU.setPlaylist = name => { JV.progress.setSetting('playlist', name); const list = listOf(); if (started && !list.includes(cur)) { el(list[0]).currentTime = 0; play(list[0]); } };
+AU.playTrack = id => { const i = TRACKS.findIndex(t => t.id === id); if (i < 0) return; if (listName() !== 'all' && TRACKS[i].list !== listName()) JV.progress.setSetting('playlist', TRACKS[i].list);
+  started = true; paused = false; AU.unlock(); if (i !== cur) el(i).currentTime = 0; play(i); };
+/* animation sounds sit a little under the music: 10% quieter than the slider says */
+const sfxGain = () => (st().sfxOn ? st().sfx : 0) * 0.9;
 
 /* ---------------- synthesized sound effects ---------------- */
 let ac = null, master = null, noiseBuf = null; const last = {};
 AU.unlock = () => {
   if (!ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; try { ac = new AC(); } catch (_) { return; }
-    master = ac.createGain(); master.gain.value = st().sfxOn ? st().sfx : 0; const comp = ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
+    master = ac.createGain(); master.gain.value = sfxGain(); const comp = ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
     noiseBuf = ac.createBuffer(1, ac.sampleRate*1, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i=0;i<d.length;i++) d[i] = Math.random()*2-1; }
   if (ac.state === 'suspended') ac.resume().catch(() => {});
 };

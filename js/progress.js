@@ -12,7 +12,7 @@ const fresh = () => ({
   stats:{ correct:0, firstTry:0, misses:0, wrong:0, runs:0, wins:0, winsNormalPlus:0, winsHardPlus:0, winsExtreme:0, customWins:0, customRuns:0,
           flawlessWins:0, harvests:0, maxLevel:0, hardLevel:0, bestScore:0, bestCombo:0, levelsCleared:0, flawlessLevels:0, fastAnswers:0, kanaAnswers:0, j2eCorrect:0, purchases:0, spent:0, bossWins:0 },
   best:{},
-  settings:{ music:0.5, sfx:0.7, musicOn:true, sfxOn:true, reduceMotion:false, ability:'kiai', wordsrc:'vocab', pack:'hira46', mode:'recall', script:'furigana', difficulty:'medium', groups:['1','2','irr'], forms:['dict','masu','te'] }
+  settings:{ playlist:'calm', music:0.5, sfx:0.7, musicOn:true, sfxOn:true, reduceMotion:false, ability:'kiai', wordsrc:'vocab', pack:'hira46', mode:'recall', script:'furigana', difficulty:'medium', groups:['1','2','irr'], forms:['dict','masu','te'] }
 });
 let S = null, saveTimer = 0;
 

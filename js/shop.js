@@ -124,7 +124,7 @@ function keeperStep(dt){
 function keeperFrame(dt, m, px, W, H){
   if (!kcv || !kcv.isConnected || !merchant) return; if (kcv.width !== W || kcv.height !== H) { kcv.width = W; kcv.height = H; }
   kcx.imageSmoothingEnabled = false; kcx.setTransform(1,0,0,1,0,0); kcx.clearRect(0, 0, W, H); keeperStep(dt);
-  const X = ix => (m.ox + ix*m.s)/px, Y = iy => (m.oy + iy*m.s)/px, ks = Math.max(0.42, Math.min(1.2, m.s*158/(44*px)));
+  const X = ix => (m.ox + ix*m.s)/px, Y = iy => (m.oy + iy*m.s)/px, ks = Math.max(0.42, Math.min(2.6, m.s*158/(44*px)));
   KP.stock.forEach(b => { const w = Math.ceil(24*m.s/px), h = Math.ceil(19*m.s/px), x = Math.round(X(b.x) - w/2), y = Math.round(Y(342)) - h; kcx.fillStyle = b.d; kcx.fillRect(x, y, w, h); kcx.fillStyle = b.c; kcx.fillRect(x+1, y+1, w-2, h-2); kcx.fillStyle = '#fff8e0'; kcx.fillRect(x + (w>>1) - 1, y + Math.round(h*0.35), 2, 2); });
   const P = AN.pose(KP.state, T - KP.t0, T, 3.1, merchant.def.move), img = merchant.draw(P);
   kcx.save(); kcx.translate(Math.round(X(KP.x)), Math.round(Y(428) + P.oy*ks)); kcx.scale(ks*(KP.flip ? -1 : 1), ks); kcx.drawImage(img, -PX.CX, -PX.GY);
@@ -169,10 +169,10 @@ function cmpRefresh(){
 let baseView = false, btnKey = '';
 function cmpButton(show){ const key = (show ? 1 : 0) + ':' + (baseView ? 1 : 0); if (key === btnKey) return; btnKey = key; const b = $('.cmp-btn', root); if (!b) return; b.classList.toggle('hidden', !show);
   b.innerHTML = baseView ? 'いま <small>Now</small> ⇄' : 'しちゃく <small>Trying on</small> ⇄'; b.classList.toggle('now', baseView); b.onclick = () => { baseView = !baseView; sfx.tab(); }; }
-function cmpTags(xb, xa, show){
-  const key = show ? Math.round(xb) + ':' + Math.round(xa) : 'off'; if (key === tagKey) return; tagKey = key;
+function cmpTags(xb, xa, show, px){
+  const key = show ? Math.round(xb) + ':' + Math.round(xa) + ':' + px : 'off'; if (key === tagKey) return; tagKey = key;
   const b = $('.cmp-tag.b', root), a = $('.cmp-tag.a', root); if (!a || !b) return; a.classList.toggle('hidden', !show); b.classList.toggle('hidden', !show);
-  if (show) { b.style.left = Math.round(xb) + 'px'; a.style.left = Math.round(xa) + 'px'; }
+  if (show) { b.style.left = Math.round(xb) + 'px'; a.style.left = Math.round(xa) + 'px'; [a, b].forEach(t => t.style.setProperty('--off', Math.round(17.5*px) + 'px')); }
 }
 function drawArrow(x, y, t){ for (let i=0;i<3;i++) { const on = Math.floor(t*4) % 3 === i; cx.fillStyle = on ? '#fff3a8' : 'rgba(233,196,106,.75)'; const ax = Math.round(x + (i-1)*7); for (let j=0;j<4;j++) { cx.fillRect(ax + j, y - 3 + j, 2, 1); cx.fillRect(ax + j, y + 3 - j, 2, 1); } } }
 /* ---------- things that make buying feel like an occasion ---------- */
@@ -206,7 +206,7 @@ function frame(now){
   raf = requestAnimationFrame(frame); const tt = now/1000, dt = Math.max(0, Math.min(0.05, tt-last || 0.016)); last = tt; T += dt;
   if (!cv || !cv.isConnected) return;
   const cssW = cv.clientWidth, cssH = cv.clientHeight; if (cssW < 10) return;
-  const fits = p => (heroExt + 2)*p <= cssH - 6, big = fits(3) ? 3 : (window.devicePixelRatio||1) >= 2 && fits(2.5) ? 2.5 : 2;   /* shop: as large as the strip allows without cutting off a tall hat or banner */
+  const fits = p => (heroExt + 2)*p <= cssH - 6, nat = Math.max(cssW/2000, cssH/667)*205/44, big = [6, 5, 4, 3].find(p => p <= Math.max(3, nat*1.15) && fits(p)) || ((window.devicePixelRatio||1) >= 2 && fits(2.5) ? 2.5 : 2);   /* shop: as large as the strip allows without cutting off a tall hat or banner */
   const px = tab === 'shop' ? big : (cssW < 1000 || !fits(3)) ? 2 : 3, W = Math.ceil(cssW/px), H = Math.ceil(cssH/px);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   cx.imageSmoothingEnabled = false; cx.setTransform(1,0,0,1,0,0);
@@ -215,8 +215,8 @@ function frame(now){
   let hx, gy, gFlip = false, gWalk = false;
   let hk = 1, bx = 0, cmp = false;
   if (tab === 'shop') { cx.clearRect(0, 0, W, H); const m = shopFit(cssW, cssH), stall = m.ox + 980*m.s, wide = cssW >= 700 && stall >= 400; gy = Math.round(m.gy/px);
-    const xa = wide ? stall - 118 : m.hx, xb = xa - Math.min(180, Math.max(130, stall*0.3)); hx = Math.round(xa/px); bx = Math.round(xb/px); cmp = cmpOn && wide && !!base;
-    cmpTags(xb, xa, cmp); cmpButton(cmpOn && !wide && !!base); keeperFrame(dt, m, 2, Math.ceil(cssW/2), Math.ceil(cssH/2)); }   /* the painted stall is the backdrop; only the hero is drawn */
+    const xa = wide ? stall - Math.max(118, 40*px) : m.hx, xb = xa - Math.max(Math.min(180, Math.max(130, stall*0.3)), 62*px); hx = Math.round(xa/px); bx = Math.round(xb/px); cmp = cmpOn && wide && !!base;
+    cmpTags(xb, xa, cmp, px); cmpButton(cmpOn && !wide && !!base); keeperFrame(dt, m, 2, Math.ceil(cssW/2), Math.ceil(cssH/2)); }   /* the painted stall is the backdrop; only the hero is drawn */
   else { const s = sceneRoom(W, H, T); gy = s.gy; hx = Math.round(W*0.5); }
   if (hero.aura && !PR.settings().reduceMotion) FX.aura(hero.aura, ps, hx*1, gy, dt*0.9, false, acc);
   LX = hx; LY = gy;
@@ -234,7 +234,7 @@ function priceHTML(e){ const d = e.def;
 function renderGrid(){
   const grid = $('.cat-grid', root); if (!grid) return; if (cat === 'pet') return petGrid(grid); const list = entries(); grid.innerHTML = '';
   if (cat !== 'char' && tab === 'wardrobe') { const none = el('button', { class:'item-card none' + (sel && sel.kind === 'none' ? ' sel' : ''), type:'button' }, `<span class="none-x">✕</span><span class="nm">きほん<small>Default</small></span>`); none.onclick = () => { PR.equip(cat, null); sfx.unequip(); sel = null; refreshHero(); render(); }; grid.appendChild(none); }
-  if (!list.length && tab === 'wardrobe') grid.appendChild(el('p', { class:'hint empty' }, 'Nothing here yet — visit the おみせ to find something.'));
+  if (!list.length && tab === 'wardrobe') grid.appendChild(el('p', { class:'hint empty' }, 'Nothing here yet. Adventure to discover!'));
   const fl = $('#foundLine', root); if (fl) fl.innerHTML = tab === 'wardrobe' ? `みつけた <b>${list.filter(e => !e.hidden).length}</b> / ${list.length} · found so far. ？？ are won at the end of a journey or found on the road.` : 'The shop keeps five simple things on each shelf. Everything else is won at the end of a journey or found on the road.';
   const sg = $('#shopGoal', root); if (sg) sg.innerHTML = goalHTML();
   list.forEach(e => { const d = e.def, owned = PR.owns(e.kind, e.id), ok = e.kind === 'char' || IT.compatible(d, curChar()), shopCard = tab === 'shop';

@@ -68,9 +68,10 @@ function layout(){
   if (!wrap || wrap.offsetParent === null) return;
   const card = $('#gameCard'), theatre = card.classList.contains('theatre'), menu = wrap.classList.contains('menu');
   let W = wrap.clientWidth, W0 = 0; if (W < 20) return;
-  let H;
+  let H; const vv = window.visualViewport, shrunk = theatre && vv && window.innerHeight - vv.height > 80, vh = shrunk ? vv.height : window.innerHeight;
+  if (shrunk) { card.style.height = vv.height + 'px'; card.style.top = vv.offsetTop + 'px'; card.style.bottom = 'auto'; } else if (card.style.height) { card.style.height = ''; card.style.top = ''; card.style.bottom = ''; }
   if (theatre) { card.style.maxWidth = ''; const cs = getComputedStyle(card), side = cs.flexDirection === 'row';   /* landscape phone: stage on the left, controls on the right */
-    H = Math.max(160, window.innerHeight - (side ? 0 : deckNatural()) - (parseFloat(cs.paddingTop)||0) - (parseFloat(cs.paddingBottom)||0) - 4); const a = W < 820 ? clamp(W/H, 1.05, 2.36) : 2.36; LW = Math.round(LH*a); scale = Math.min(W/LW, H/LH); H = Math.min(H, LH*scale); }
+    H = Math.max(shrunk ? 110 : 160, vh - (side ? 0 : deckNatural()) - (parseFloat(cs.paddingTop)||0) - (parseFloat(cs.paddingBottom)||0) - 4); const a = W < 820 ? clamp(W/H, 1.05, 2.36) : 2.36; LW = Math.round(LH*a); scale = Math.min(W/LW, H/LH); H = Math.min(H, LH*scale); }
   else { card.style.maxWidth = ''; let W1 = wrap.clientWidth; const a = clamp(W1/330, 1.3, 2.36); LW = Math.round(LH*a); scale = W1/LW; H = LH*scale;
     const room = window.innerHeight - (wrap.getBoundingClientRect().top + window.scrollY) - deck.offsetHeight - 14;   /* keep stage + controls on one screen */
     if (H > room && room > 230 && W1 > 700) { card.style.maxWidth = Math.round(room*LW/LH) + 'px'; W1 = wrap.clientWidth; scale = W1/LW; H = LH*scale; }
@@ -245,17 +246,25 @@ function showTypingHelp(){
   $('#hBack').onclick = showSetup;
 }
 function showSound(back){
-  const st = PR.settings();
+  const st = PR.settings(), np = AU.nowPlaying(), pl = AU.playlist(), again = () => showSound(back);
   showOverlay(`<div class="panel sound"><h3>${bi('おと','Sound')}</h3>
     <div class="slider-row"><button class="chip ${st.musicOn?'on':''}" id="mOn" aria-pressed="${st.musicOn}">♪ ${bi('おんがく','Music')}</button><input type="range" id="mVol" min="0" max="1" step="0.05" value="${st.music}" aria-label="Music volume"></div>
+    <div class="player">
+      <div class="pl-head"><div class="pl-now"><span id="np">${np ? `♪ ${escHTML(np.title)} — ${escHTML(np.artist)}` : '♪ —'}</span><button class="btn secondary sm" id="npNext" type="button" aria-label="Next song" title="Next song">≫</button></div>
+      <div class="pl-lists">${AU.PLAYLISTS.map(([id, jp, en]) => `<button type="button" class="chip ${pl === id ? 'on' : ''}" data-list="${id}" aria-pressed="${pl === id}">${jp} <small>${en}</small></button>`).join('')}</div></div>
+      <div class="pl-tracks">${AU.TRACKS.map(t => `<button type="button" class="pl-track ${np && np.id === t.id ? 'on' : ''} ${pl !== 'all' && t.list !== pl ? 'off' : ''}" data-track="${t.id}"><b>${escHTML(t.title)}</b><small>${escHTML(t.artist)} · ${t.list === 'calm' ? 'Calm' : 'Adventure'}</small></button>`).join('')}</div>
+    </div>
     <div class="slider-row"><button class="chip ${st.sfxOn?'on':''}" id="sOn" aria-pressed="${st.sfxOn}">🔔 ${bi('こうかおん','Effects')}</button><input type="range" id="sVol" min="0" max="1" step="0.05" value="${st.sfx}" aria-label="Sound effects volume"></div>
-    <div class="slider-row"><button class="chip ${st.reduceMotion?'on':''}" id="rm" aria-pressed="${st.reduceMotion}">${bi('ゆっくり','Reduce motion')}</button><span class="hint" id="np"></span></div>
-    <div class="field"><label>${bi('あいことば','Secret word')}</label><div class="chips"><input type="text" id="code" maxlength="12" autocomplete="off" placeholder="…"><button class="btn secondary sm" id="codeGo">OK</button><span class="hint" id="codeMsg" aria-live="polite"></span></div></div>
+    <div class="sound-row2"><button class="chip ${st.reduceMotion?'on':''}" id="rm" aria-pressed="${st.reduceMotion}">${bi('ゆっくり','Reduce motion')}</button>
+    <div class="field"><label>${bi('あいことば','Secret word')}</label><div class="chips"><input type="text" id="code" maxlength="12" autocomplete="off" placeholder="…"><button class="btn secondary sm" id="codeGo">OK</button><span class="hint" id="codeMsg" aria-live="polite"></span></div></div></div>
     <div class="panel-nav"><button class="btn gold" id="sdBack" autofocus>${bi('とじる','Close')}</button></div></div>`, 'dim');
-  const np = AU.nowPlaying(); $('#np').textContent = np ? `♪ ${np.title} — ${np.artist}` : '';
-  $('#mOn').onclick = () => { PR.setSetting('musicOn', !PR.settings().musicOn); AU.refresh(); showSound(back); };
-  $('#sOn').onclick = () => { PR.setSetting('sfxOn', !PR.settings().sfxOn); AU.refresh(); showSound(back); };
-  $('#rm').onclick = () => { PR.setSetting('reduceMotion', !PR.settings().reduceMotion); showSound(back); };
+  const musicOn = () => { if (!PR.settings().musicOn) PR.setSetting('musicOn', true); };
+  $('#mOn').onclick = () => { PR.setSetting('musicOn', !PR.settings().musicOn); AU.refresh(); again(); };
+  $('#npNext').onclick = () => { musicOn(); AU.skip(); AU.refresh(); again(); };
+  $$('[data-list]', overlay).forEach(b => b.onclick = () => { musicOn(); AU.setPlaylist(b.dataset.list); AU.refresh(); again(); });
+  $$('[data-track]', overlay).forEach(b => b.onclick = () => { musicOn(); AU.playTrack(b.dataset.track); AU.refresh(); again(); });
+  $('#sOn').onclick = () => { PR.setSetting('sfxOn', !PR.settings().sfxOn); AU.refresh(); again(); };
+  $('#rm').onclick = () => { PR.setSetting('reduceMotion', !PR.settings().reduceMotion); again(); };
   $('#mVol').oninput = e => { PR.setSetting('music', +e.target.value); if (!PR.settings().musicOn) PR.setSetting('musicOn', true); AU.refresh(); };
   $('#sVol').oninput = e => { PR.setSetting('sfx', +e.target.value); AU.refresh(); }; $('#sVol').onchange = () => sfx.coin();
   const redeem = () => { const r = PR.redeemCode($('#code').value); $('#codeMsg').textContent = r.msg; if (r.ok) { sfx.unlock(3); $('#code').value = ''; } else sfx.deny(); };
@@ -360,6 +369,7 @@ function stepGame(dt){
 function points(c){ const decay = Math.max(0, c.age - 1.75), steps = decay <= 0 ? 0 : Math.ceil((decay-1e-9)/0.5); return Math.max(1, 10 - steps*0.5); }
 function submit(){
   if (mode !== 'playing' || !run || run.paused || run.pendingMiss || !run.cur) return;
+  if (JV.kb) JV.kb.finalize(input);
   const val = input.value; if (!L.normalize(val)) return;
   for (const c of [run.cur, run.cur2]) { if (!c) continue;
     if (run.mode === 'meaning') { if (L.isEnglishCorrect(val, c.v)) return correct(c, false); }
@@ -476,7 +486,7 @@ function cashOut(dest){
 function pause(force){
   if (!run || run.over || (mode !== 'playing' && mode !== 'paused')) return;
   const on = force === undefined ? !run.paused : force; if (on === run.paused) return; run.paused = on;
-  if (on) { mode = 'paused'; sfx.pause(); setDeck(false); hero.set('sleep'); showOverlay(`<div class="panel pause"><h3>${bi('ひとやすみ','Paused')}</h3><p class="hint">Level ${run.level} · ${fmt(run.coins)} 小判 this run</p>
+  if (on) { mode = 'paused'; sfx.pause(); setDeck(false); hero.set('sleep'); showOverlay(`<div class="panel pause"><h3>${bi('ひとやすみ','Paused')}</h3><p class="hint">Level ${run.level} · ${fmt(run.coins)} 小判 this run · <kbd>Space</kbd> resumes</p>
       <div class="panel-nav col"><button class="btn gold big" id="pResume" autofocus>${bi('つづける','Resume')}</button><button class="btn secondary" id="pSound">♪ Sound</button><div class="cash-out"><span>${bi('ここまでにする','Stop here & keep your koban')}</span><div><button class="btn secondary sm" id="pShop">→ おみせ Shop</button><button class="btn secondary sm" id="pTitle">→ Title</button><button class="btn secondary sm" id="pQuit">Results</button></div></div></div></div>`, 'dim');
     $('#pResume').onclick = () => pause(false); $('#pSound').onclick = () => showSound(() => { run.paused = false; pause(true); });
     $('#pQuit').onclick = () => { run.paused = false; hideOverlay(); finish(false); }; $('#pShop').onclick = () => cashOut('shop'); $('#pTitle').onclick = () => cashOut(); }
@@ -614,7 +624,7 @@ function challenge(e, i, go){
   showOverlay(`<div class="panel enc"><div class="eyebrow">${e.jp} · ${i+1} / ${e.n}</div><div class="g-prompt f-${field}"><span class="g-en ${toEn ? 'jp' : ''}">${toEn ? jpHTML(v, field) : escHTML(v.meaning)}</span><span class="g-form">${escHTML(label)}</span></div>
     <div class="g-input"><input id="encIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" lang="ja" placeholder="${toEn ? 'Type the English meaning…' : 'かな・漢字・romaji…'}" autofocus><button class="btn gold" id="encGo" type="button">OK</button></div><p class="hint">One try for each word. Take your time — nothing is falling.</p></div>`, 'dim');
   let comp = false; const inp = $('#encIn'); inp.addEventListener('compositionstart', () => comp = true); inp.addEventListener('compositionend', () => comp = false);
-  const submitQ = () => { const val = inp.value; if (!L.normalize(val)) return;
+  const submitQ = () => { if (JV.kb) JV.kb.finalize(inp); const val = inp.value; if (!L.normalize(val)) return;
     if (toEn ? L.isEnglishCorrect(val, v) : (L.isCorrect(val, v, field) || (!v.noRomaji && L.isRomajiCorrect(val, v, field)))) { sfx.correct(4+i); PR.bump('correct'); PR.recordMastery(v, field, true); if (i+1 < e.n) challenge(e, i+1, go); else encReward(e, go); }
     else { sfx.wrong(); encEnd(e, { title:'ざんねん…', sub:`The answer was <b>${toEn ? escHTML(v.meaning) : L.displayAnswerHTML(v, field)}</b>.` }, go); } };
   $('#encGo').onclick = submitQ; inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing && !comp) { ev.preventDefault(); submitQ(); } });
@@ -820,6 +830,13 @@ G.init = () => {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#gameCard').classList.contains('theatre')) $('#btnTheatre').click(); else if (mode === 'playing' || mode === 'paused') pause(); } });
   initTitlePlay();
   initExtras();
+  /* Space pauses (when the answer box is empty, so it never gets in the way of typing) and Space resumes */
+  let spaceHeld = false; const isSpace = e => e.key === ' ' || e.code === 'Space';
+  input.addEventListener('keydown', e => { if (isSpace(e) && !e.isComposing && !composing && !input.value && mode === 'playing' && run && !run.over && !run.paused) { e.preventDefault(); spaceHeld = true; pause(true); } });
+  document.addEventListener('keyup', e => { if (spaceHeld && isSpace(e)) { spaceHeld = false; e.preventDefault(); } }, true);
+  document.addEventListener('keydown', e => { if (isSpace(e) && !e.repeat && mode === 'paused' && run && run.paused && $('#pResume') && !(e.target.closest && e.target.closest('button,input,select,textarea,a'))) { e.preventDefault(); pause(false); } });
+  if (window.visualViewport) { const fit = () => { if ($('#gameCard').classList.contains('theatre')) layout(); }; visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
+  JV.bus.on('music:track', t => { const n = $('#np'); if (n) n.textContent = `♪ ${t.title} — ${t.artist}`; $$('.pl-track').forEach(b => b.classList.toggle('on', b.dataset.track === t.id)); });
   if (window.ResizeObserver) new ResizeObserver(layout).observe(wrap); window.addEventListener('resize', layout);
   JV.bus.on('coins:changed', syncCoins); JV.bus.on('loadout:changed', () => { if (mode === 'title') { G.refreshHero(); spawnPet(); const c = hero.sprite.def, w = $('#titleWho'); if (w) w.innerHTML = `${escHTML(c.name.jp)} <small>${escHTML(c.name.short||c.name.en)}</small>`; } });
   layout(); showTitle(); requestAnimationFrame(loop);
