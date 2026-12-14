@@ -80,7 +80,7 @@ PR.unlockNextChar = quiet => { const c = PR.nextChar(); if (!c) return null; S.c
 /* Victory loot. Cascading roll: legendary first, then epic, rare, uncommon; common if nothing else hits.
    The item is then drawn from that tier's table for the requested slots (nearest tier if that one is empty). */
 PR.LOOT_ODDS = [[5,0.02],[4,0.10],[3,0.25],[2,0.50]];
-PR.rollRarity = (m=1) => { for (const [r,p] of PR.LOOT_ODDS) if (Math.random() < Math.min(1, p*m)) return r; return 1; };   /* m: the difficulty's loot bonus */
+PR.rollRarity = (m=1, add=0) => { for (const [r,p] of PR.LOOT_ODDS) if (Math.random() < Math.min(1, p*m + (r >= 3 ? add : 0))) return r; return 1; };   /* add: the arcade's growing bonus for rare or better */   /* m: the difficulty's loot bonus */
 PR.spend = n => { if (S.coins < n) return false; S.coins -= n; S.stats.spent += n; PR.saveNow(); JV.bus.emit('coins:changed', { coins:S.coins, delta:-n }); return true; };
 /* the four hidden mounts: an epic-odds (10%) roll on every victory */
 PR.rollMount = () => { const pool = (JV.items.MOUNT_DROPS||[]).filter(i => !S.items[i.id]); if (!pool.length || Math.random() >= 0.125) return null; const it = JV.rand(pool); PR.grant('item', it.id, 'loot'); return it; };
@@ -90,9 +90,9 @@ PR.catMastered = g => { const vs = JV.VERBS.filter(v => v.g === g); return vs.le
 PR.addPet = id => { if (!S.pets[id]) S.pets[id] = { xp:0 }; if (!S.pet) S.pet = id; PR.saveNow(); };
 PR.setPet = id => { S.pet = id && S.pets[id] ? id : null; PR.save(); };
 PR.petStage = id => { const x = (S.pets[id]||{}).xp||0; return x >= 200 ? 3 : x >= 60 ? 2 : 1; };
-PR.rollLoot = (slots, m) => { let pool = JV.items.list.filter(i => slots.includes(i.slot) && !i.secret && !i.dropOnly && !i.free && !S.items[i.id]); if (!pool.length) return null;
+PR.rollLoot = (slots, m, add) => { let pool = JV.items.list.filter(i => slots.includes(i.slot) && !i.secret && !i.dropOnly && !i.free && !S.items[i.id]); if (!pool.length) return null;
   const hidden = pool.filter(i => !i.shop); if (hidden.length) pool = hidden;   /* things the shop sells are left for the shop */
-  const r = PR.rollRarity(m); for (const d of [0,-1,1,-2,2,-3,3,-4,4]) { const tier = pool.filter(i => i.rarity === r+d); if (tier.length) { const it = JV.rand(tier); PR.grant('item', it.id, 'loot'); return it; } } return null; };
+  const r = PR.rollRarity(m, add || 0); for (const d of [0,-1,1,-2,2,-3,3,-4,4]) { const tier = pool.filter(i => i.rarity === r+d); if (tier.length) { const it = JV.rand(tier); PR.grant('item', it.id, 'loot'); return it; } } return null; };
 PR.grant = (kind, id, how) => { if (PR.owns(kind, id)) return false; (kind==='char' ? S.chars : S.items)[id] = 1; PR.save(); JV.bus.emit('collection:changed', { kind, id, how }); return true; };
 /* Shop rank: every victory opens more of the shop. Higher ranks ask for harder wins. */
 PR.RANK_TEXT = [null, '', 'Win the adventure once', 'Win twice, at least once on Normal or harder', 'Win 4 times, at least once on Hard or harder', 'Win 7 times, at least once on Extreme'];

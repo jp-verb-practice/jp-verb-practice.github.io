@@ -559,3 +559,25 @@ body.theatre-on #toasts{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 64px
 .cmp-tag.b{transform:translateX(calc(-100% - var(--off,52px)))}.cmp-tag.a{transform:translateX(var(--off,52px))}
 /* fullscreen: the shop strip grows with the window so the whole stall, counter and paving are in the picture */
 .game-card.theatre .hub-scene.shop{height:clamp(170px,min(26vw,calc(100vh - 430px)),560px)}
+
+/* =====================================================================================================
+   Specials banner, the sushi belt's word cards, and the arcade picker.
+   ===================================================================================================== */
+.big-banner.sp b{font-size:76px;color:#fff3a8;text-shadow:0 4px 0 #2b221b,0 0 24px rgba(255,214,90,.8)}.big-banner.sp small{font-size:22px}
+.prompt.belt{transition:none;border-radius:9px 9px 5px 5px}
+.prompt.belt::before{display:none}
+.prompt.eaten{animation:eaten .35s ease-out forwards}
+@keyframes eaten{to{opacity:0;filter:brightness(1.6);margin-top:-18px}}
+.panel.arcade{width:min(980px,100%)}
+.arc-row{display:grid;grid-template-columns:36px 1fr 36px;gap:10px;align-items:stretch;padding:14px 16px 4px}
+.arc-row .pg-arrow{min-height:0}
+.arc-cards{display:grid;gap:10px}
+.arc-card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px;padding:6px 6px 8px;border-radius:12px;border:1.5px solid #dccba7;background:linear-gradient(#fffaf0,#f3e7cd);color:#2b221b;cursor:pointer;min-width:0;font-family:var(--font)}
+.arc-card.on{border-color:#c8432b;box-shadow:0 0 0 3px rgba(200,67,43,.35),0 8px 18px rgba(0,0,0,.15)}
+.arc-thumb{display:block;width:100%;aspect-ratio:16/9;border-radius:8px;background-size:cover;background-position:center 70%;border:1px solid rgba(43,34,27,.25)}
+.arc-thumb.pix{image-rendering:pixelated;background-position:center 60%}
+.arc-card b{font-size:16px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.arc-card small{font-size:11.5px;color:#5c5145;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.arc-card em{font-style:normal;font-size:11px;font-weight:800;color:#8f2a1a;margin-top:2px}
+.panel.arcade .pg-dots{color:#5c5145}.arc-note{padding:0 18px;margin:4px 0 8px}
+.boss-next{color:#ff8a6a}
+@media (max-width:560px){.arc-row{padding:10px 8px 4px;gap:6px}.arc-card b{font-size:14px}}

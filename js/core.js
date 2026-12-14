@@ -139,7 +139,7 @@ JV.LEVELS.forEach(l => { if (l && l.proc) l.bottom = 62; });
 
 /* ---------- language helpers (ported from the original game) ---------- */
 const L = JV.lang = {};
-L.normalize = s => (s||"").trim().replace(/\s+/g,"").replace(/[。．.、,]/g,"").toLowerCase();
+L.normalize = s => String(s||"").normalize("NFKC").trim().replace(/\s+/g,"").replace(/[。．.、,]/g,"").toLowerCase();
 L.gName  = g => g==="1" ? "Godan" : g==="2" ? "Ichidan" : g==="irr" ? "Irregular" : "Custom";
 L.gClass = g => g==="1" ? "g1" : g==="2" ? "g2" : "irr";
 L.formLabel = field => field==="dict" ? "dictionary form" : field==="masu" ? "ます-form" : "て-form";
@@ -245,7 +245,7 @@ L.accepted = (v, field) => {
   if(v._jp) a.push(v._jp);
   return [...new Set(a.map(L.normalize))];
 };
-L.isCorrect = (input, v, field) => L.accepted(v,field).includes(L.normalize(input));
+L.isCorrect = (input, v, field) => { const n = L.normalize(input), acc = L.accepted(v,field); return acc.includes(n) || (!v.noRomaji && acc.map(a => L.kataToHira(a)).includes(L.kataToHira(n))); };
 L.isRomajiCorrect = (input, v, field) => {
   if(!L.isRomajiEntry(input)) return false;
   const target=L.normalizeRomaji(input);
