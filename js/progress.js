@@ -74,7 +74,7 @@ PR.ownedCount = () => JV.items.list.filter(i => !i.free && S.items[i.id]).length
 PR.totalCount = () => JV.items.list.filter(i => !i.free && ((!i.secret && !i.dropOnly) || S.items[i.id])).length;
 PR.charsOwned = () => JV.characters.list.filter(c => PR.ownsChar(c.id)).length;
 /* friends join in a fixed order, one per victory */
-PR.charOrder = () => JV.characters.list.map((c,i) => [c,i]).sort((a,b) => ((b[0].free?1:0)-(a[0].free?1:0)) || (a[0].rarity-b[0].rarity) || ((a[0].price||0)-(b[0].price||0)) || (a[1]-b[1])).map(x => x[0]);
+PR.charOrder = () => JV.characters.list.filter(c => !c.arcadeOnly).map((c,i) => [c,i]).sort((a,b) => ((b[0].free?1:0)-(a[0].free?1:0)) || (a[0].rarity-b[0].rarity) || ((a[0].price||0)-(b[0].price||0)) || (a[1]-b[1])).map(x => x[0]);
 PR.nextChar = () => PR.charOrder().find(c => !PR.ownsChar(c.id)) || null;
 PR.unlockNextChar = quiet => { const c = PR.nextChar(); if (!c) return null; S.chars[c.id] = 1; if (!quiet) { PR.save(); JV.bus.emit('collection:changed', { kind:'char', id:c.id, how:'won' }); } return c; };
 /* Victory loot. Cascading roll: legendary first, then epic, rare, uncommon; common if nothing else hits.
@@ -170,7 +170,7 @@ PR.recordMiss = (v, field) => { if (v.custom) return; const k = mKey(v, field), 
 PR.weight = (v, forms) => { if (v.custom) return 1; let w = 1; (forms||['dict']).forEach(f => { w += (3 - PR.masteryTier(v, f))*0.22; if (S.seen['miss:'+mKey(v, f)] > Date.now()-6e5) w += 0.8; }); return w; };
 
 /* ---------- stats, unlock feats, achievements ---------- */
-PR.stat = key => key === 'mastered' ? PR.mastered() : key === 'owned' ? PR.ownedCount() : key === 'chars' ? PR.charsOwned() : key === 'diffWins' ? ['easy','medium','hard','extreme'].filter(d => S.stats['won_'+d]).length : (S.stats[key] || 0);
+PR.stat = key => key === 'arcadeBest' ? Object.keys(S.best || {}).filter(k => /^arc\d+$/.test(k)).reduce((m, k) => Math.max(m, +S.best[k] || 0), 0) : key === 'mastered' ? PR.mastered() : key === 'owned' ? PR.ownedCount() : key === 'chars' ? PR.charsOwned() : key === 'diffWins' ? ['easy','medium','hard','extreme'].filter(d => S.stats['won_'+d]).length : (S.stats[key] || 0);
 PR.bump = (key, n=1) => { S.stats[key] = (S.stats[key]||0) + n; PR.save(); };
 PR.max = (key, v) => { if (v > (S.stats[key]||0)) { S.stats[key] = v; PR.save(); return true; } return false; };
 PR.featProgress = def => def.unlock ? { have: Math.min(PR.stat(def.unlock.key), def.unlock.n), need: def.unlock.n, done: PR.stat(def.unlock.key) >= def.unlock.n } : null;

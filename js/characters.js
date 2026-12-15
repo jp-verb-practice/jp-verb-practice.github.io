@@ -51,6 +51,11 @@ function samuraiDraw(g, P, L, def){
   id:'samurai_'+id, legacyIndex:i, group:'samurai', name:{ jp:jp+'の侍', read:read+'のさむらい', en:en+' the Samurai', short:en },
   rarity:1, free:id==='ai'||id==='beni', blurb, pal:{ a, b, accent }, move:'walk', draw:samuraiDraw
 }));
+/* the tenth samurai is never sold and never handed out for a victory: Rai turns up only deep in the arcade */
+CH.add({ id:'samurai_rai', group:'samurai', name:{ jp:'雷の侍', read:'らいのさむらい', en:'Rai the Storm Samurai', short:'Rai' }, rarity:5, arcadeOnly:true,
+  unlock:U('arcadeBest', 15, 'Clear Arcade wave 15. From then on, every wave you clear has a chance to call Rai: 10% at wave 15, and 2% more for each wave after it.'),
+  blurb:'Born in a summer thunderstorm. Their hair stands on end before every answer — and so does everyone else’s.',
+  pal:{ a:'#e8b400', b:'#fff27a', accent:'#36d2ff' }, aura:'inazuma', move:'walk', draw:samuraiDraw });
 
 /* =====================================================================
    Shared bits for furry two-legged friends

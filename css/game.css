@@ -581,3 +581,30 @@ body.theatre-on #toasts{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 64px
 .panel.arcade .pg-dots{color:#5c5145}.arc-note{padding:0 18px;margin:4px 0 8px}
 .boss-next{color:#ff8a6a}
 @media (max-width:560px){.arc-row{padding:10px 8px 4px;gap:6px}.arc-card b{font-size:14px}}
+
+/* =====================================================================================================
+   Start: choose a way to play · Save & Load · Rai's arrival
+   ===================================================================================================== */
+.panel.modes{width:min(760px,100%)}
+.mode-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:22px 20px 14px}
+.mode-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:18px 14px 16px;border-radius:14px;border:1.5px solid #c2ae86;background:linear-gradient(#fffdf6,#f3e7cd);color:#2b221b;cursor:pointer;font-family:var(--font);box-shadow:0 3px 0 #c2ae86;transition:transform .08s,box-shadow .12s,border-color .12s}
+.mode-card:hover,.mode-card:focus-visible{transform:translateY(-2px);border-color:#c8432b;box-shadow:0 0 0 3px rgba(200,67,43,.35),0 10px 22px rgba(0,0,0,.16)}
+.mode-card:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.mode-ic{font-size:38px;line-height:1.1}
+.mode-card b{font-size:28px;font-weight:800;letter-spacing:.06em}
+.mode-card small{font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#8c7f70}
+.mode-txt{font-size:13.5px;line-height:1.45;color:#4a3f34;margin-top:6px;max-width:30ch}
+.mode-txt em{display:block;font-style:normal;font-weight:800;color:#8f2a1a;margin-top:4px}
+.mode-card.arcade{background:linear-gradient(#fff8ea,#f1dfc0)}
+.panel.modes .s-foot span{flex:1}
+@media (max-width:560px){.mode-cards{grid-template-columns:1fr;padding:16px 12px 10px;gap:10px}.mode-card{padding:12px 12px 12px}.mode-ic{font-size:30px}.mode-card b{font-size:23px}}
+.panel.saveload{width:min(720px,100%)}
+.sl-box{background:rgba(255,255,255,.05);border:1px solid rgba(233,196,106,.35);border-radius:12px;padding:12px 14px;margin:10px 0}
+.sl-box.save{border-color:rgba(255,214,90,.75);background:rgba(255,214,90,.08)}
+.sl-box h4{margin:0 0 6px;font-size:17px;font-weight:800}.sl-box h4 small{font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.75;margin-left:6px}
+.sl-note{display:block;font-size:13.5px;line-height:1.5;margin:0 0 8px}.sl-note b{color:#ffe08a}
+.sl-small{font-size:12px;opacity:.75;margin:2px 0 0}
+.sl-box textarea{width:100%;box-sizing:border-box;font:12px/1.4 ui-monospace,Menlo,monospace;border:1.5px solid rgba(233,196,106,.6);border-radius:8px;padding:8px;background:#fffaf0;color:#2b221b;resize:vertical;word-break:break-all}
+.sl-msg{min-height:1.2em;font-size:13px;font-weight:700;color:#ffe08a;margin:4px 0 0}
+.unlock-line.storm{background:linear-gradient(90deg,#3a2e08,#6a5208,#3a2e08);color:#fff27a;border:1px solid #ffe23a;box-shadow:0 0 18px rgba(255,226,58,.45)}
+.setup2 h3 small{display:block;font-size:13px;font-weight:700;letter-spacing:.06em;opacity:.92;margin-top:1px}

@@ -143,6 +143,7 @@ const SPECIALS = G.SPECIALS = {
   samurai_beni:   SPX('ぐれんせんぷう', 'Crimson Tornado', 8, 'whirl', { cols:REDS, tint:'#ff2a2a', slow:0.35, dur:3.4, spin:7 }),
   samurai_sui:    SPX('うずしお', 'Whirlpool', 8, 'vortex', { cols:TEAL }),
   samurai_kin:    SPX('らいこうちょうやく', 'Thunder Leap', 8, 'lightning', { cols:['#6a3c0c','#e8b236','#fff06a','#ffffff'] }),
+  samurai_rai:    SPX('いなずまたつまき', 'Thunder Tornado', 8, 'whirl', { cols:['#2a2208','#c89a10','#ffe23a','#bff4ff','#ffffff'], tint:'#ffe23a', slow:0.4, dur:3.6, spin:8, storm:true }),
   samurai_yukari: SPX('ふじふぶき', 'Wisteria Storm', 8, 'vanish', { kind:'petal', cols:['#c4a0f0','#8a5ad0','#f0e0ff','#ffffff'] }),
   samurai_midori: SPX('ちくりんしっぷう', 'Bamboo Cyclone', 8, 'dash', { trail:'leaf', cols:['#2d7a47','#6ac84a','#c8f08a','#ffffff'] }),
   samurai_momo:   SPX('ももはなび', 'Peach Blossom Burst', 8, 'leap', { land:'bloom', cols:['#ffb3c8','#ff7aa0','#fff0f4','#ffd24a'] }),
@@ -215,7 +216,11 @@ function stepSpecial(dt){
       o.x = s.cx; o.lift = (34 + Math.sin(t*4)*8)*s.grow; st(fade > 0.4 ? 'cheer' : 'jump'); if (fade < 0.4) o.sx = Math.cos(t*(d.spin || 8));
       shake = Math.max(shake, (d.small ? 1.6 : 3.4)*s.grow); s.tint = [d.tint || '#ff2a2a', 0.14*s.grow];
       if (R() < 0.9*s.grow) ps.add({ x:s.cx + (R() - 0.5)*120, y:g - R()*(d.small ? 190 : 270)*s.grow, vx:(R() - 0.5)*90, vy:-40 - R()*90, ttl:0.7, col:rand(C), size:rand([1,2]) });
-      if (fade > 0 && once('burst')) { spark(s.cx, g - 60, C, 46, { s0:160, s1:420, up:120, ttl:1.2, sizes:[1,2,3] }); ps.ring(s.cx, g - 60, C[3] || '#ffffff', 150); shake = Math.max(shake, 10); sfx.boss(); }
+      if (d.storm) { s.darken = 0.42*s.grow; s.tint = [d.tint, 0.1*s.grow];   /* the storm tornado: bolts crawl up the funnel and strike the ground around it */
+        if (R() < 0.55*s.grow) ps.add({ x:s.cx + (R() - 0.5)*150*s.grow, y:g - 20 - R()*280*s.grow, ttl:0.16, col:R() < 0.5 ? '#fff7a8' : '#bff4ff', shape:'bolt', fade:false });
+        if (t > 0.35 && once('s0')) { strike(x0, g - 4); flash(); shake = Math.max(shake, 10); sfx.boss(); }
+        s.zap = (s.zap || 0) - dt; if (s.grow > 0.6 && fade <= 0 && s.zap <= 0) { s.zap = 0.38 + R()*0.3; strike(s.cx + (R() < 0.5 ? -1 : 1)*(50 + R()*90), g - 4); shake = Math.max(shake, 7); sfx.slash(); } }
+      if (fade > 0 && once('burst')) { spark(s.cx, g - 60, C, 46, { s0:160, s1:420, up:120, ttl:1.2, sizes:[1,2,3] }); ps.ring(s.cx, g - 60, C[3] || '#ffffff', 150); shake = Math.max(shake, 10); sfx.boss(); if (d.storm) { strike(s.cx, g - 4); after(0.1, () => strike(s.cx - 40, g - 4)); after(0.18, () => strike(s.cx + 40, g - 4)); flash(); } }
       break; }
     case 'vortex': { const sink = segT(t, 0.15, 0.6), go = eIO(segT(t, 0.6, 1.3)), up = segT(t, 1.3, 1.9);
       s.vx = up > 0 ? x1 : x0 + (x1 - x0)*go; s.vr = 64*Math.min(1, t*3)*(1 - segT(t, 1.8, 2.3)); s.up = up;
@@ -363,6 +368,13 @@ function drawWhirl(cx, g, grow, t, cols, layer, small){ const N = 26, Hh = (smal
       const streak = (j % 4) < 2, c = streak ? cols[Math.min(cols.length - 1, front ? 3 : 2)] : cols[(i + j) % 2];
       ctx.globalAlpha = front ? (streak ? 0.95 : 0.55) : 0.9; PXR(cxx + Math.cos(a)*r - b*1.5, y + Math.sin(a)*r*0.26 - b*0.75, b*3, b*1.5, c); } }
   ctx.globalAlpha = 1; }
+/* electric arcs crackling inside Rai's funnel: fresh zigzags every frame, cyan with white cores */
+function drawArcs(cx, g, grow){ const b = BLK(), Hh = 330*grow, n = 3 + Math.floor(Math.random()*3);
+  for (let k = 0; k < n; k++) { let y = g - 10 - Math.random()*Hh*0.5, x = cx + (Math.random() - 0.5)*60*grow; const steps = 6 + Math.floor(Math.random()*6), col = Math.random() < 0.5 ? '#bff4ff' : '#fff7a8';
+    for (let i = 0; i < steps; i++) { const ny = y - (10 + Math.random()*22), w = (14 + (g - ny)*0.55)*grow, nx = clamp(x + (Math.random() - 0.5)*44, cx - w, cx + w);
+      const dx = nx - x, dy = ny - y, m = Math.max(1, Math.round(Math.max(Math.abs(dx), Math.abs(dy))/b));
+      for (let j = 0; j <= m; j++) { const px = x + dx*j/m, py = y + dy*j/m; ctx.globalAlpha = 0.9; PXR(px - b, py - b, b*2, b*2, col); ctx.globalAlpha = 1; PXR(px - b/2, py - b/2, b, b, '#ffffff'); }
+      x = nx; y = ny; } } }
 function drawMoon(x, y, r, a){ ctx.globalAlpha = a*0.35; disc(x, y, r*1.3, '#fff6d0'); ctx.globalAlpha = a; disc(x, y, r, '#fff3c8'); disc(x - r*0.3, y - r*0.2, r*0.2, '#efe2b0'); disc(x + r*0.35, y + r*0.25, r*0.14, '#efe2b0'); disc(x + r*0.1, y - r*0.45, r*0.1, '#efe2b0'); ctx.globalAlpha = 1; }
 function drawSerpent(pts, cols, head){ if (pts.length < 2) return; const n = pts.length;
   for (let i = 0; i < n; i += 2) { const p = pts[i], k2 = i/n, r = 6 + k2*12; ctx.globalAlpha = 0.25 + k2*0.75; disc(p.x, p.y, r, cols[0]); disc(p.x, p.y - r*0.3, r*0.7, cols[1]); if (i % 4 === 0) PXR(p.x - 2, p.y - r - 4, 4, 6, cols[2]); }
@@ -395,7 +407,7 @@ function drawOverlay(){ let dark = SP ? SP.darken : 0, tint = SP ? SP.tint : nul
 function drawSpecial(layer){ const s = SP; if (!s) return; const g = floorY, C = s.d.cols || [];
   switch (s.fx) {
     case 'wave': if (layer === 'back') { drawWave(s.crest, s.H, g, C); if (s.once.crash) { const k2 = segT(s.t, 1.9, 2.6); ctx.globalAlpha = 1 - k2; disc(s.x1, g + 4, 60 + k2*140, '#ffffff', 0.12); ctx.globalAlpha = 1; } } break;
-    case 'whirl': drawWhirl(s.cx, g, s.grow, s.t, C, layer, s.d.small); if (layer === 'back' && s.grow > 0.05) { ctx.globalAlpha = 0.5*s.grow; disc(s.cx, g + 4, 80*s.grow, C[1], 0.16); ctx.globalAlpha = 1; } break;
+    case 'whirl': drawWhirl(s.cx, g, s.grow, s.t, C, layer, s.d.small); if (layer === 'back' && s.grow > 0.05) { ctx.globalAlpha = 0.5*s.grow; disc(s.cx, g + 4, 80*s.grow, C[1], 0.16); ctx.globalAlpha = 1; } if (layer === 'front' && s.d.storm && s.grow > 0.2) drawArcs(s.cx, g, s.grow); break;
     case 'vortex': if (layer === 'back') { for (let i = 0; i < 6; i++) dots(s.vx, g + 2, s.vr*(1 - i/6), C[(i % 3) + 1], 18, 0.22, -s.t*8*(1 + i*0.3)); if (s.up > 0 && s.up < 0.85) { const h = hero.ov ? hero.ov.lift : 0, b = BLK()*2; for (let y = 0; y < h; y += b) PXR(s.x1 - 14 + Math.sin(y*0.2 + T*20)*2, g - y - b, 28, b, (y/b) % 3 ? C[2] : C[3]); } } break;
     case 'vanish': if (layer === 'front' && s.d.kind === 'fox') { const n = s.d.nine ? 9 : 3, cx = hero.ov && !hero.ov.hidden ? hero.ov.x : s.tx, cy = g - 60, rr = s.d.nine ? 70 : 48;
         for (let i = 0; i < n; i++) { const a = s.t*4 + i/n*6.283, x = cx + Math.cos(a)*rr, y = cy + Math.sin(a)*rr*0.6, fl = Math.sin(T*20 + i)*2; disc(x, y, 10, C[1]); disc(x, y - 4 + fl, 7, C[2]); disc(x, y - 7 + fl, 4, C[3]); } } break;
@@ -516,26 +528,33 @@ function legendPerk(p, cx, cy){ const hx = hero.x, hy = hero.y - 60, R = Math.ra
 /* ================= arcade: one favorite place, endless waves ================= */
 const rareAdd = () => run && run.arcade ? run.arcade.rareAdd : 0;
 function showArcade(){
-  mode = 'setup'; const list = JV.LEVELS.map((l, i) => i).filter(i => i > 0), st = PR.settings();
-  let sel = list.includes(st.arcadeScene) ? st.arcadeScene : list[list.length - 1], pg = -1;
+  mode = 'setup'; const list = JV.LEVELS.map((l, i) => i).filter(i => i > 0);
+  let sel = list[0], pg = 0;   /* always opens on the first page */
   showOverlay(`<div class="panel setup2 arcade">
     <div class="s-head"><span class="s-kicker">アーケード · Arcade</span><h3>どこであそぶ？<small>Pick a place to play</small></h3></div>
     <div class="arc-row"><button class="pg-arrow" id="arcPrev" type="button" aria-label="Previous places">‹</button><div class="arc-cards" id="arcCards"></div><button class="pg-arrow" id="arcNext" type="button" aria-label="More places">›</button></div>
     <div class="pg-dots" id="arcDots"></div>
-    <p class="s-note arc-note">Endless waves in one place, with 3 hearts. Every wave is a little faster, hearts turn up more often and rare finds get likelier. A boss steps in every 4–5 waves. All the koban you earn are yours to keep.</p>
+    <p class="s-note arc-note">Endless waves in one place, with 3 hearts. Every wave is a little faster, hearts turn up more often and rare finds get likelier. A boss steps in every 4–5 waves. All the koban you earn are yours to keep. ⚡ Past wave 15, a storm might bring someone new…</p>
     <div class="s-foot"><button class="btn secondary sm" id="arcBack" type="button">← もどる</button><span></span><button class="btn gold big" id="arcGo" type="button" autofocus>${bi('つぎへ','Next')} →</button></div></div>`, 'dim');
   const per = () => { const w = overlay.clientWidth; return w < 560 ? 2 : w < 900 ? 3 : 4; };
-  const draw = () => { const n = per(), pages = Math.ceil(list.length/n); if (pg < 0) pg = Math.floor(list.indexOf(sel)/n); pg = clamp(pg, 0, pages - 1);
-    const box = $('#arcCards'); box.style.gridTemplateColumns = `repeat(${n}, minmax(0,1fr))`;
+  const pagesN = () => Math.ceil(list.length/per());
+  const draw = (focusSel) => { const n = per(), pages = pagesN(); pg = ((pg % pages) + pages) % pages;
+    const box = $('#arcCards'), hadFocus = focusSel || box.contains(document.activeElement); box.style.gridTemplateColumns = `repeat(${n}, minmax(0,1fr))`;
     box.innerHTML = list.slice(pg*n, pg*n + n).map(i => { const l = JV.LEVELS[i], best = PR.S.best['arc' + i] || 0;
       return `<button type="button" class="arc-card ${i === sel ? 'on' : ''}" data-arc="${i}" aria-pressed="${i === sel}"><span class="arc-thumb${l.proc ? ' pix' : ''}" style="background-image:url('${l.img}')"></span><b class="jp">${escHTML(l.name)}</b><small>${escHTML(l.en)}</small><em>${best ? 'Best · Wave ' + best : 'まだ · Not played'}</em></button>`; }).join('');
-    $('#arcDots').innerHTML = `<span>${pg + 1} / ${pages}</span>`; $('#arcPrev').disabled = pg === 0; $('#arcNext').disabled = pg >= pages - 1; };
-  const go = () => { PR.setSetting('arcadeScene', sel); showSetup(sel); };
+    $('#arcDots').innerHTML = `<span>${pg + 1} / ${pages}</span>`;
+    if (hadFocus) { const c = box.querySelector('.arc-card.on'); if (c) c.focus(); } };
+  const go = () => { overlay.onclick = null; PR.setSetting('arcadeScene', sel); showSetup(sel); };
+  /* the arrows wrap around: left from the first page goes to the last, right from the last comes back to the first */
+  const turn = d => { pg += d; const n = per(), first = list[((pg % pagesN()) + pagesN()) % pagesN()*n]; if (first != null) sel = first; sfx.tab(); draw(); };
+  const step = d => { const i = (list.indexOf(sel) + d + list.length) % list.length; sel = list[i]; pg = Math.floor(i/per()); sfx.hover(); draw(); };
   overlay.onclick = e => { const b = e.target.closest('button'); if (!b) return;
-    if (b.id === 'arcPrev') { pg--; sfx.tab(); draw(); } else if (b.id === 'arcNext') { pg++; sfx.tab(); draw(); }
-    else if (b.dataset.arc) { const i = +b.dataset.arc; if (i === sel && e.detail > 1) return go(); sel = i; sfx.hover(); draw(); }
-    else if (b.id === 'arcGo') { overlay.onclick = null; go(); } else if (b.id === 'arcBack') { overlay.onclick = null; showTitle(); } };
-  overlay.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const i = list.indexOf(sel) + (e.key === 'ArrowLeft' ? -1 : 1); if (i >= 0 && i < list.length) { sel = list[i]; pg = Math.floor(i/per()); sfx.hover(); draw(); } e.preventDefault(); } };
+    if (b.id === 'arcPrev') turn(-1); else if (b.id === 'arcNext') turn(1);
+    else if (b.dataset.arc) { const i = +b.dataset.arc; if (i === sel && (e.detail > 1 || e.detail === 0)) return go(); sel = i; sfx.hover(); draw(e.detail === 0); }
+    else if (b.id === 'arcGo') go(); else if (b.id === 'arcBack') { overlay.onclick = null; showModes(); } };
+  /* ← → pick a place (wrapping at the ends), Enter plays it */
+  overlay._keys = (k, e) => { if (k === 'ArrowLeft' || k === 'ArrowRight') { step(k === 'ArrowLeft' ? -1 : 1); return true; }
+    if (k === 'Enter' && !(e.target.closest && e.target.closest('#arcBack,#arcPrev,#arcNext'))) { go(); return true; } return false; };
   draw();
 }
 G.showArcade = showArcade;
@@ -548,13 +567,17 @@ function arcadeClear(){
   const key = 'arc' + A.scene, rec = n > (PR.S.best[key] || 0); if (rec) { PR.S.best[key] = n; PR.save(); }
   const up = randInt(1, 3), hp = randInt(2, 4); A.speedMul *= 1 + up/100; A.heartP += hp/100; A.rareAdd += 0.01;
   if (wasBoss) A.nextBoss = n + randInt(4, 5); A.bossNow = n + 1 === A.nextBoss; if (A.bossNow) run.bossDef = rand(BOSSES);
-  const got = PR.checkAchievements(), lv = sceneOf(n), r0 = run;
+  /* Rai, the storm samurai, can answer the call from wave 15 on: 10% there, 2% more for every wave after */
+  const RAI = 'samurai_rai', raiP = 0.10 + 0.02*(n - 15); let rai = null;
+  if (n >= 15 && JV.characters.byId[RAI] && !PR.ownsChar(RAI) && Math.random() < raiP) { PR.grant('char', RAI, 'arcade'); PR.saveNow(); rai = JV.characters.byId[RAI]; JV.bus.emit('character:earned', rai);
+    after(0.35, () => { strike(hero.x + 30, floorY - 4); after(0.12, () => strike(hero.x - 50, floorY - 4)); flash(); shake = Math.max(shake, 12); ps.text(hero.x, hero.y - 190, 'RAI JOINED YOU!', { scale:4, col:'#fff27a', ttl:1.8 }); }); }
+  const got = PR.checkAchievements(), lv = sceneOf(n), r0 = run; if (rai) got.chars.push(rai);
   after(0.9, () => { if (mode !== 'levelclear' || run !== r0) return; showOverlay(`<div class="panel clear">
       <div class="ribbon">${bi(wasBoss ? 'ボスげきは！' : 'クリア！', 'Wave ' + n + (wasBoss ? ' — boss defeated!' : ' cleared!'))}</div>
       <p class="clear-line"><span class="jp"><ruby>${lv.name}<rt>${lv.reading}</rt></ruby></span> · アーケード${rec ? ' · <b>NEW BEST!</b>' : ''}</p>
       <div class="tally"><div><span>Answers</span><b><i class="koban"></i>${fmt(run.levelCoins)}</b></div><div><span>Wave bonus</span><b><i class="koban"></i>${fmt(bonus)}</b></div>${flawless ? `<div class="hi"><span>むきず！ Flawless</span><b><i class="koban"></i>${fmt(fb)}</b></div>` : ''}${wasBoss ? `<div class="hi"><span>ボス · Boss</span><b><i class="koban"></i>${fmt(bossBonus)}</b></div>` : ''}<div><span>けいけんち · ${escHTML(hero.sprite.def.name.short || hero.sprite.def.name.en)} ★Lv ${PR.charLevel()}</span><b class="xp-b">+${run.levelXp||0} XP</b></div><div class="total"><span>Purse</span><b>${coinPill()}</b></div></div>
       ${loot ? `<div class="loot">${lootCard('ボスのたから · Boss prize', loot, '')}</div>` : ''}
-      ${got.chars.map(c => `<p class="unlock-line">🎉 New friend: <b>${escHTML(c.name.jp)}</b> ${escHTML(c.name.en)}!</p>`).join('')}
+      ${got.chars.map(c => `<p class="unlock-line${c === rai ? ' storm' : ''}">${c === rai ? '⚡ A storm rolls in… ' : '🎉 '}New friend: <b>${escHTML(c.name.jp)}</b> ${escHTML(c.name.en)}!</p>`).join('')}
       <p class="next-line">${A.bossNow ? '<b class="boss-next">⚔ ボス · A boss is waiting in the next wave!</b><br>' : ''}つぎは Wave ${n + 1} · speed +${up}% · hearts +${hp}% · rare finds +1%</p>
       <div class="panel-nav"><span class="lc-leave"><button class="btn secondary sm" id="lcShop">Stop &amp; shop</button></span><button class="btn gold big" id="nextLvl" autofocus>${bi('すすむ','Continue')} →</button></div></div>`, 'clear');
     $('#nextLvl').onclick = () => { run.enc = !A.bossNow && Math.random() < 0.22 ? [n] : []; maybeEncounter(n, () => { hideOverlay(); mode = 'playing'; beginLevel(n + 1); }); }; $('#lcShop').onclick = () => cashOut('shop'); });
@@ -601,7 +624,7 @@ function stepTitle(dt){
 }
 function initTitlePlay(){
   const act = e => { if (e.ctrlKey || e.metaKey || e.altKey) return null; const t = e.target, tag = t && t.tagName; if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return null;
-    const c = e.code, k = e.key; return c === 'ArrowLeft' || c === 'KeyA' || k === 'ArrowLeft' ? 'l' : c === 'ArrowRight' || c === 'KeyD' || k === 'ArrowRight' ? 'r' : c === 'Space' || c === 'ArrowUp' || c === 'KeyW' || k === ' ' || k === 'ArrowUp' ? 'j' : null; };
+    const c = e.code, k = e.key; return c === 'ArrowLeft' || c === 'KeyA' || k === 'ArrowLeft' ? 'l' : c === 'ArrowRight' || c === 'KeyD' || k === 'ArrowRight' ? 'r' : c === 'Space' || c === 'KeyW' || k === ' ' ? 'j' : null; };   /* ↑ ↓ step through the title menu */
   document.addEventListener('keydown', e => { if (!titleLive()) return; const a = act(e); if (!a) return; e.preventDefault(); if (a === 'j') { if (!e.repeat) titleJump(); } else { tm[a] = true; tm.target = null; } });
   document.addEventListener('keyup', e => { const a = act(e); if (a === 'l') tm.l = false; else if (a === 'r') tm.r = false; else if (a === 'j' && titleLive()) e.preventDefault(); });
   window.addEventListener('blur', () => { tm.l = tm.r = false; });
@@ -621,7 +644,7 @@ function gainXp(n){
 const xpLine = () => { const id = PR.char(), l = PR.charLevel(id), nm = hero.sprite.def.name; return `★ ${escHTML(nm.short || nm.en)} Lv ${l}${l < 10 ? ' · ' + (PR.XP_AT[l+1] - PR.charXp(id)) + ' XP to Lv ' + (l+1) : ' · MAX'}`; };
 
 /* ================= overlays ================= */
-function showOverlay(html, cls=''){ overlay.className = 'overlay show ' + cls; overlay.innerHTML = html; paintArts(); wrap.classList.add('menu'); layout(); overlay.scrollTop = 0; const f = overlay.querySelector('[autofocus]'); if (f) f.focus(); return overlay; }
+function showOverlay(html, cls=''){ overlay._keys = null; overlay.className = 'overlay show ' + cls; overlay.innerHTML = html; paintArts(); wrap.classList.add('menu'); layout(); overlay.scrollTop = 0; const f = overlay.querySelector('[autofocus]'); if (f) f.focus(); return overlay; }
 function hideOverlay(){ overlay.className = 'overlay'; overlay.innerHTML = ''; wrap.classList.remove('menu'); layout(); }
 const coinPill = () => `<span class="coin-pill" data-coins><i class="koban"></i><b>${fmt(PR.coins())}</b></span>`;
 function syncCoins(){ $$('[data-coins] b').forEach(b => b.textContent = fmt(PR.coins())); }
@@ -638,12 +661,12 @@ function showTitle(){
       <h2 class="game-logo">ことばの<ruby>旅人<rt>たびびと</rt></ruby></h2><p class="game-sub">Word Traveler · a Japanese verb adventure</p>
       <div class="title-menu">
         <button class="btn gold big" id="tStart" autofocus>${bi('はじめる','Start')}</button>
-        <div class="title-row"><button class="btn menu" id="tArcade">${bi('アーケード','Arcade')}</button><button class="btn menu" id="tShop">${bi('おみせ','Shop')}</button><button class="btn menu" id="tWardrobe">${bi('キャラクター','Character')}</button><button class="btn menu" id="tRecords">${bi('じっせき','Records')}</button></div>
+        <div class="title-row"><button class="btn menu" id="tShop">${bi('おみせ','Shop')}</button><button class="btn menu" id="tWardrobe">${bi('キャラクター','Character')}</button><button class="btn menu" id="tRecords">${bi('じっせき','Records')}</button><button class="btn menu" id="tSave">${bi('セーブ・ロード','Save &amp; Load')}</button></div>
         <div class="title-row small"><button class="btn secondary sm" id="tBoard">🏆 Leaderboard</button><button class="btn secondary sm" id="tSound">♪ Sound</button></div>
       </div>
       <p class="title-credit">An interactive verb adventure by <a href="https://sites.google.com/view/coleshort/" target="_blank" rel="noopener">かつ</a> · ©2026</p></div>`, 'title');
-  $('#tStart').onclick = () => { AU.start(); showSetup(); };
-  $('#tArcade').onclick = () => { AU.start(); showArcade(); };
+  $('#tStart').onclick = () => { AU.start(); showModes(); };
+  $('#tSave').onclick = () => { AU.start(); showSaveLoad(showTitle); };
   $('#tShop').onclick = () => { AU.start(); JV.shop.open('shop'); };
   $('#tWardrobe').onclick = () => { AU.start(); JV.shop.open('wardrobe'); };
   $('#tRecords').onclick = () => { AU.start(); JV.shop.open('records'); };
@@ -652,6 +675,83 @@ function showTitle(){
   if (!PR.S.seen.welcome) { PR.S.seen.welcome = 1; PR.save(); setTimeout(() => JV.toast(PR.S.seen.migrated ? 'おかえり！ Your unlocked characters came with you — plus 200 小判 to spend.' : 'ようこそ！ Here are 200 小判 to get you started.'), 700); }
 }
 G.showTitle = showTitle;
+
+/* はじめる opens this: two ways to play, then the menus for the one chosen */
+function showModes(){
+  mode = 'setup'; const best = PR.stat('arcadeBest');
+  showOverlay(`<div class="panel setup2 modes">
+    <div class="s-head"><span class="s-kicker">はじめる · Start</span><h3>どうあそぶ？<small>How do you want to play?</small></h3></div>
+    <div class="mode-cards">
+      <button type="button" class="mode-card journey" id="mJourney" autofocus><span class="mode-ic" aria-hidden="true">⛩</span><b class="jp">たび</b><small>Journey</small><span class="mode-txt">Ten places in a row, with a boss waiting at the end. Win to meet new friends and find treasure.</span></button>
+      <button type="button" class="mode-card arcade" id="mArcade"><span class="mode-ic" aria-hidden="true">🕹</span><b class="jp">アーケード</b><small>Arcade</small><span class="mode-txt">Pick your favorite place and play endless waves with 3 hearts. Every wave gets faster.${best ? ` <em>Best: Wave ${best}</em>` : ''}</span></button>
+    </div>
+    <div class="s-foot"><button class="btn secondary sm" id="mBack" type="button">← もどる</button><span></span><button class="btn secondary sm" id="mLoad" type="button">📂 ${bi('ロード','Load game')}</button></div></div>`, 'dim');
+  $('#mJourney').onclick = () => showSetup(); $('#mArcade').onclick = () => showArcade(); $('#mBack').onclick = showTitle; $('#mLoad').onclick = () => showSaveLoad(showModes);
+}
+G.showModes = showModes;
+
+/* セーブ・ロード: the whole save as one code to keep somewhere safe, and a place to paste it back */
+function showSaveLoad(back){
+  const SD = JV.saveData; mode = 'setup';
+  showOverlay(`<div class="panel saveload">
+    <h3>${bi('セーブ・ロード','Save &amp; Load')}</h3>
+    <section class="sl-box save"><h4>💾 あなたのセーブコード <small>Your save code</small></h4>
+      <p class="sl-note"><b>Keep this code somewhere safe</b> — copy it into a notes app or an email to yourself, or download it as a file. If this browser’s data is ever cleared, paste the code below (on this or any other device) to get all your progress back.</p>
+      <textarea id="slCode" rows="3" readonly spellcheck="false" aria-label="Your save code">つくっています… Making your code…</textarea>
+      <div class="data-row"><button id="slCopy" class="btn gold sm" type="button">📋 Copy code</button><button id="slDown" class="btn secondary sm" type="button">⬇ Download save file</button></div>
+      <p class="sl-small">The code changes as you play, so copy a fresh one after a good session.</p></section>
+    <section class="sl-box load"><h4>📂 ロード <small>Load a saved game</small></h4>
+      <label class="sl-note" for="slIn">Paste your save code here, or upload a save file. Loading replaces the progress on this device.</label>
+      <textarea id="slIn" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="KOTOBA1.… paste your save code here"></textarea>
+      <div class="data-row"><button id="slLoad" class="btn gold sm" type="button">${bi('ロード','Load this code')}</button><button id="slUp" class="btn secondary sm" type="button">⬆ Upload save file</button><input id="slFile" type="file" accept=".txt,.json,text/plain,application/json" hidden></div>
+      <p id="slMsg" class="sl-msg" role="status" aria-live="polite"></p></section>
+    <div class="panel-nav"><button class="btn secondary" id="slBack" type="button" autofocus>← もどる</button></div></div>`, 'dim');
+  const msg = t => { $('#slMsg').textContent = t; }, code = $('#slCode'), loadBtn = $('#slLoad');
+  let pending = null, timer = 0;
+  if (!SD) { code.value = 'Save codes are not available in this window.'; return; }
+  SD.makeCode().then(c => { if (overlay.contains(code)) code.value = c; }, () => { code.value = 'The code could not be made in this browser. Use the Settings page’s Export instead.'; });
+  code.onfocus = () => code.select();
+  $('#slCopy').onclick = () => { code.focus(); code.select(); const done = ok => { $('#slCopy').textContent = ok ? '✓ Copied' : 'Select the code and copy it'; setTimeout(() => { const b = $('#slCopy'); if (b) b.textContent = '📋 Copy code'; }, 2500); };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(code.value).then(() => done(true), () => done(document.execCommand && document.execCommand('copy'))); } catch (_) {}
+    try { done(document.execCommand('copy')); } catch (_) { done(false); } };
+  $('#slDown').onclick = () => { const name = `kotoba-no-tabibito-save-${new Date().toISOString().slice(0,10)}.txt`, text = `ことばの旅人 · Word Traveler save code (${new Date().toLocaleDateString()})\nOpen the game, choose セーブ・ロード (Save & Load), and paste this code or upload this file to get your progress back.\n\n${code.value}\n`;
+    try { const url = URL.createObjectURL(new Blob([text], { type:'text/plain' })), a = el('a', { href:url, download:name }); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 8000); msg(`Saved as ${name}. Keep it somewhere safe.`); }
+    catch (_) { msg('This window cannot save files. Copy the code instead.'); } };
+  const disarm = () => { pending = null; loadBtn.dataset.armed = ''; loadBtn.innerHTML = bi('ロード','Load this code'); };
+  const arm = (entries, from) => { pending = entries; loadBtn.dataset.armed = '1'; loadBtn.textContent = 'Press again to load it'; msg(`Found ${from}: ${SD.describe(entries)}. Loading replaces the progress on this device.`); sfx.hover(); clearTimeout(timer); timer = setTimeout(() => { if (overlay.contains(loadBtn)) { disarm(); msg(''); } }, 15000); };
+  const check = (text, from) => SD.decode(text).then(json => { const c = SD.checkImport(json); if (typeof c === 'string') { disarm(); msg(c); sfx.deny(); } else arm(c, from); }, err => { disarm(); msg(String(err && err.message || err)); sfx.deny(); });
+  loadBtn.onclick = () => { if (loadBtn.dataset.armed === '1' && pending) { const e = pending; disarm(); if (SD.applyImport(e)) { msg('Loaded! Restarting the game…'); sfx.unlock(3); setTimeout(() => location.reload(), 600); } else msg('This browser would not store the data (private mode or storage full).'); return; }
+    const t = $('#slIn').value.trim(); if (!t) { msg('Paste your save code into the box first.'); sfx.deny(); return; } check(t, 'a saved game'); };
+  $('#slIn').oninput = () => { if (pending) { disarm(); msg(''); } };
+  $('#slUp').onclick = () => { const f = $('#slFile'); f.value = ''; f.click(); };
+  $('#slFile').onchange = e => { const f = e.target.files && e.target.files[0]; if (!f) return; if (f.size > 6e6) return msg('That file is too large to be a save.');
+    const r = new FileReader(); r.onload = () => check(String(r.result), '“' + f.name + '”'); r.onerror = () => msg('The file could not be read.'); r.readAsText(f); };
+  $('#slBack').onclick = () => { clearTimeout(timer); back(); };
+}
+G.showSaveLoad = showSaveLoad;
+
+/* menus: the arrow keys move between buttons and Enter presses the one in focus. On the title screen ← → still walk
+   the traveler, so ↑ ↓ step through the menu there. A panel can claim keys for itself through overlay._keys. */
+function menuKeys(e){
+  if (e.ctrlKey || e.metaKey || e.altKey || !overlay || !overlay.classList.contains('show') || mode === 'playing' || $('#gameCard').classList.contains('in-hub')) return;
+  const k = e.key, t = e.target, tag = t && t.tagName; if (!/^(Arrow(Up|Down|Left|Right)|Enter)$/.test(k)) return;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+  if (t && t !== document.body && !overlay.contains(t)) return;
+  if (overlay._keys && overlay._keys(k, e)) { e.preventDefault(); return; }
+  if (k === 'Enter') { if (!overlay.contains(t)) { const f = overlay.querySelector('[autofocus]'); if (f && !f.disabled) { e.preventDefault(); f.click(); } } return; }
+  const title = overlay.classList.contains('title'); if (title && (k === 'ArrowLeft' || k === 'ArrowRight')) return;
+  const items = $$('button, input:not([type=hidden]), select, textarea', overlay).filter(b => !b.disabled && b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden');
+  if (!items.length) return; e.preventDefault();
+  const cur = items.includes(document.activeElement) ? document.activeElement : null;
+  if (!cur) { (overlay.querySelector('[autofocus]:not([disabled])') || items[0]).focus(); return; }
+  if (title) { const i = items.indexOf(cur), n = items.length; items[(i + (k === 'ArrowDown' ? 1 : -1) + n) % n].focus(); sfx.hover(); return; }
+  const r0 = cur.getBoundingClientRect(), cx = r0.left + r0.width/2, cy = r0.top + r0.height/2, dx = k === 'ArrowRight' ? 1 : k === 'ArrowLeft' ? -1 : 0, dy = k === 'ArrowDown' ? 1 : k === 'ArrowUp' ? -1 : 0;
+  let best = null, bs = Infinity;
+  items.forEach(b => { if (b === cur) return; const r = b.getBoundingClientRect(), x = r.left + r.width/2, y = r.top + r.height/2, along = dx ? (x - cx)*dx : (y - cy)*dy, across = dx ? Math.abs(y - cy) : Math.abs(x - cx);
+    const edge = dx ? (dx > 0 ? r.left >= r0.right - 4 : r.right <= r0.left + 4) : (dy > 0 ? r.top >= r0.bottom - 4 : r.bottom <= r0.top + 4);
+    if (along <= 2 || !edge) return; const sc = along + across*2.2; if (sc < bs) { bs = sc; best = b; } });
+  if (best) { best.focus(); sfx.hover(); }
+}
 
 let setupArc = 0;
 function showSetup(a){
@@ -670,7 +770,7 @@ function showSetup(a){
     ['むずかしさ','Difficulty', `<div class="diffs">${Object.entries(DIFF).map(([id,d]) => `<button class="diff" type="button" data-diff="${id}"><b>${d.jp}</b><span>${d.en}</span>${stars(d.stars)}<small>${d.note}</small><em>小判 ×${d.mult}${d.loot > 1 ? ' · たから ×' + d.loot : ''}</em></button>`).join('')}</div>`, '']
   ];
   showOverlay(`<div class="panel setup2 wiz">
-    <div class="s-head"><span class="s-kicker">${arc ? 'アーケード · Arcade · ' + escHTML(JV.LEVELS[arc].en) : 'ぼうけん · Adventure'}</span><h3><ruby>旅<rt>たび</rt></ruby>のじゅんび</h3></div>
+    <div class="s-head"><span class="s-kicker">${arc ? 'アーケード · Arcade · ' + escHTML(JV.LEVELS[arc].en) : 'たび · Journey'}</span><h3><ruby>旅<rt>たび</rt></ruby>のじゅんび</h3></div>
     <div class="wiz-row"><button class="pg-arrow" id="wPrev" type="button" aria-label="Previous step">‹</button>
       <div class="wiz-pages">${pages.map(([jp,en,html,cls], i) => `<section class="s-card ${cls}" data-pg="${i}"><h4><i>${i+1}</i>${jp}<small>${en}</small></h4>${html}</section>`).join('')}</div>
       <button class="pg-arrow" id="wNext" type="button" aria-label="Next step">›</button></div>
@@ -687,7 +787,7 @@ function showSetup(a){
     $('#verbNote').textContent = verbs ? 'Choose which verb groups and forms to practice.' : 'These options apply to Verb Practice only.';
     $$('[data-diff]', overlay).forEach(b => on(b, b.dataset.diff === st.difficulty));
     const cur = curAbil(); $$('[data-abil]', overlay).forEach(b => on(b, b.dataset.abil === cur));
-    const locked = Object.keys(ABIL).filter(id => !abilOpen(id)).map(id => ABIL[id]); $('#abilNote').innerHTML = `<b>${ABIL[cur].jp}</b> — ${ABIL[cur].desc} Charges as you answer; press <kbd>Tab</kbd> to use.${locked.length ? ' <span>' + locked.map(a => `🔒 ${a.en}: ${a.needText}`).join(' · ') + '</span>' : ''}`;
+    const locked = Object.keys(ABIL).filter(id => !abilOpen(id)).map(id => ABIL[id]); $('#abilNote').innerHTML = `<b>${ABIL[cur].jp}</b> — ${ABIL[cur].desc} Charges as you answer. When it is full, press <kbd>Space</kbd> (with the answer box empty) or <kbd>Tab</kbd>, or type <b>つかえ</b> (tsukae).${locked.length ? ' <span>' + locked.map(a => `🔒 ${a.en}: ${a.needText}`).join(' · ') + '</span>' : ''}`;
     $('#setupErr').textContent = ''; };
   const pickPack = id => { const p = JV.packs.byId[id] || JV.packs.list[0]; PR.setSetting('wordsrc', 'pack'); PR.setSetting('pack', p.id); if (p.mode) PR.setSetting('mode', p.mode); };
   overlay.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset, st = PR.settings(), tog = (key, v) => PR.setSetting(key, st[key].includes(v) ? st[key].filter(x => x !== v) : st[key].concat(v));
@@ -698,7 +798,7 @@ function showSetup(a){
   const ls = $('#setupList'); if (ls) ls.onchange = () => { PR.setSetting('wordsrc', 'vocab'); JV.vocab.selectSource('custom', ls.value); sync(); };
   $('#setupPack').onchange = e => { pickPack(e.target.value); sync(); };
   const leave = fn => () => { overlay.onclick = null; fn(); };
-  $('#sBack').onclick = leave(arc ? showArcade : showTitle); $('#sHelp').onclick = leave(showTypingHelp);
+  $('#sBack').onclick = leave(arc ? showArcade : showModes); $('#sHelp').onclick = leave(showTypingHelp);
   $('#sGo').onclick = () => { const s2 = PR.settings(); if (curSrc() === 'builtin' && (!s2.groups.length || !s2.forms.length)) { pg = 2; show(); $('#setupErr').textContent = !s2.groups.length ? 'Choose at least one verb group.' : 'Choose at least one form.'; sfx.deny(); return; } overlay.onclick = null; startRun(arc ? { arcade:arc } : {}); };
   show(); sync();
 }
@@ -845,6 +945,8 @@ function submit(){
   for (const c of [run.cur, run.cur2]) { if (!c) continue;
     if (run.mode === 'meaning') { if (L.isEnglishCorrect(val, c.v)) return correct(c, false); }
     else if (L.isCorrect(val, c.v, c.field) || (!c.v.noRomaji && L.isRomajiCorrect(val, c.v, c.field))) return correct(c, L.isRomajiEntry(val)); }
+  /* つかえ ("use it!"), typed as kana or romaji, fires the special ability — unless it is the answer to a word on screen */
+  if (/^(tsukae|tukae|つかえ|ツカエ|使え)$/.test(L.normalize(val))) { input.value = ''; if ((run.ki||0) >= 1) fireAbility(); else { ps.text(hero.x, hero.y - 160, 'NOT CHARGED YET', { scale:3, col:'#ffe08a', ttl:1.1 }); sfx.deny(); } return; }
   wrong(run.cur);
 }
 function wrong(c){
@@ -1307,9 +1409,10 @@ G.init = () => {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#gameCard').classList.contains('theatre')) $('#btnTheatre').click(); else if (mode === 'playing' || mode === 'paused') pause(); } });
   initTitlePlay();
   initExtras();
-  /* Space pauses (when the answer box is empty, so it never gets in the way of typing) and Space resumes */
+  document.addEventListener('keydown', menuKeys);
+  /* Space, while the answer box is empty, uses the special ability when it is charged and otherwise pauses; Space resumes */
   let spaceHeld = false; const isSpace = e => e.key === ' ' || e.code === 'Space';
-  input.addEventListener('keydown', e => { if (isSpace(e) && !e.isComposing && !composing && !input.value && mode === 'playing' && run && !run.over && !run.paused) { e.preventDefault(); spaceHeld = true; pause(true); } });
+  input.addEventListener('keydown', e => { if (isSpace(e) && !e.isComposing && !composing && !input.value && mode === 'playing' && run && !run.over && !run.paused) { e.preventDefault(); spaceHeld = true; if ((run.ki||0) >= 1) fireAbility(); else pause(true); } });
   document.addEventListener('keyup', e => { if (spaceHeld && isSpace(e)) { spaceHeld = false; e.preventDefault(); } }, true);
   document.addEventListener('keydown', e => { if (isSpace(e) && !e.repeat && mode === 'paused' && run && run.paused && $('#pResume') && !(e.target.closest && e.target.closest('button,input,select,textarea,a'))) { e.preventDefault(); pause(false); } });
   if (window.visualViewport) { const fit = () => { if ($('#gameCard').classList.contains('theatre')) layout(); }; visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
