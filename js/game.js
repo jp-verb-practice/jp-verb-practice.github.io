@@ -142,10 +142,10 @@ const SPX = (jp, en, at, fx, o) => Object.assign({ jp, en, at, fx }, o || {});
 const BLUE = ['#0e2a6a','#1f50b0','#3c86e0','#9ad6ff','#ffffff'], REDS = ['#4a0812','#9c1428','#e0362e','#ff8a4a','#ffd0a0'], TEAL = ['#0a3a3a','#117a78','#3cc0b0','#a8f0e0','#ffffff'];
 const SPECIALS = G.SPECIALS = {
   samurai_ai:     SPX('おおなみのり', 'Tidal Wave', 8, 'wave', { cols:BLUE }),
-  samurai_beni:   SPX('ぐれんせんぷう', 'Crimson Tornado', 8, 'whirl', { cols:REDS, tint:'#ff2a2a', slow:0.35, dur:3.4, spin:7 }),
+  samurai_beni:   SPX('ぐれんせんぷう', 'Crimson Tornado', 8, 'whirl', { cols:REDS, tint:'#ff2a2a', slow:0.35, dur:3.6, spin:7 }),
   samurai_sui:    SPX('うずしお', 'Whirlpool', 8, 'vortex', { cols:TEAL }),
   samurai_kin:    SPX('らいこうちょうやく', 'Thunder Leap', 8, 'lightning', { cols:['#6a3c0c','#e8b236','#fff06a','#ffffff'] }),
-  samurai_rai:    SPX('いなずまたつまき', 'Thunder Tornado', 8, 'whirl', { cols:['#04123a','#1440b0','#2f8cff','#9ae6ff','#ffffff'], tint:'#2a7aff', slow:0.4, dur:4.0, spin:8, storm:true }),
+  samurai_rai:    SPX('いなずまたつまき', 'Thunder Tornado', 8, 'whirl', { cols:['#04123a','#1440b0','#2f8cff','#9ae6ff','#ffffff'], tint:'#2a7aff', slow:0.4, dur:3.8, spin:8, storm:true }),
   samurai_yukari: SPX('ふじふぶき', 'Wisteria Storm', 8, 'vanish', { kind:'petal', cols:['#c4a0f0','#8a5ad0','#f0e0ff','#ffffff'] }),
   samurai_midori: SPX('ちくりんしっぷう', 'Bamboo Cyclone', 8, 'dash', { trail:'leaf', cols:['#2d7a47','#6ac84a','#c8f08a','#ffffff'] }),
   samurai_momo:   SPX('ももはなび', 'Peach Blossom Burst', 8, 'leap', { land:'bloom', cols:['#ffb3c8','#ff7aa0','#fff0f4','#ffd24a'] }),
@@ -166,7 +166,7 @@ const SPECIALS = G.SPECIALS = {
   saru:           SPX('かんけつせん', 'Geyser Launch', 8, 'leap', { launch:'geyser', cols:['#6aa0c8','#c8e4f4','#ffffff','#9ad6ff'] }),
   kitsune:        SPX('きつねびのたび', 'Foxfire Flight', 9, 'vanish', { kind:'fox', cols:['#1a3a8a','#3a8ae8','#8ad8ff','#e0ffff'] }),
   neko:           SPX('ねこまっしぐら', 'Great Pounce', 7, 'leap', { launch:'pounce', cols:['#b06a3a','#f4ece0','#f49aa0','#ffffff'] }),
-  matcha:         SPX('ちゃのゆうず', 'Tea Whirl', 9, 'whirl', { cols:['#2a4a12','#5a8a24','#88b83a','#c4e878','#ffffff'], tint:'#6ac84a', slow:0.6, dur:2.6, small:true, spin:9 }),
+  matcha:         SPX('ちゃのゆうず', 'Tea Whirl', 9, 'whirl', { cols:['#2a4a12','#5a8a24','#88b83a','#c4e878','#ffffff'], tint:'#6ac84a', slow:0.6, dur:3.2, small:true, spin:9 }),
   momiji:         SPX('もみじおろし', 'Maple Gale', 8, 'dash', { trail:'maple', cols:['#c93a2a','#ee5a2e','#ffd27a','#ffffff'] }),
   kappa:          SPX('かわながれ', 'River Slide', 8, 'dash', { trail:'stream', cols:['#1c5a62','#2f8e8e','#6cc8b8','#ffffff'] }),
   daruma:         SPX('ななころびやおき', 'Seven Falls, Eight Rises', 10, 'tumble', { cols:['#d83a3a','#e8b236','#ffffff'] }),
@@ -201,25 +201,29 @@ function endSpecial(){ const s = SP; if (!s) return; SP = null; hero.ov = null; 
 function cancelSpecial(){ SP = null; if (hero) { hero.ov = null; hero.ghosts = null; hero.lift = 0; } SHOTS.length = 0; BIGFX.length = 0; }
 const once = k => SP.once[k] ? false : (SP.once[k] = true);
 const spark = (x, y, cols, n, o={}) => ps.burst(x, y, n, Object.assign({ cols, s0:80, s1:260, up:60, g:300, ttl:0.9, shape:'sq', sizes:[1,2,2] }, o));
-/* Rai's thunder tornado: Rai spins in place, faster and faster, until the blue funnel swallows them; it roars to the
-   next spot with lightning striking all around, then bursts and Rai is standing there. */
-function stepStorm(s, d, o, t, dt, x0, x1, g, C, st){ const D = s.dur, R = Math.random;
-  const grow = 0.28*eOut(segT(t, 0.1, 0.8)) + 0.72*eOut(segT(t, 0.85, 1.4)), go = eIO(segT(t, 1.45, D - 0.85)), fade = segT(t, D - 0.75, D), hide = segT(t, 1.0, 1.35);
-  s.cx = x0 + (x1 - x0)*go; s.grow = grow*(1 - fade); s.spinT = t*3 + t*t*2.6; s.psScale = fade < 1 ? d.slow : 1; s.intense = segT(t, 0.8, 1.3)*(1 - fade);
-  o.x = s.cx; o.lift = (18 + Math.sin(t*5)*5)*grow*(1 - fade); st(fade > 0.35 ? 'cheer' : 'ready');
-  if (fade < 0.35) { const rate = 6 + t*t*16; o.sx = Math.cos(t*rate); }
+/* the tornado specials (Beni's crimson tornado, Matcha's tea whirl, Rai's thunder tornado): the traveler spins faster and
+   faster for a moment, then a huge funnel roars up and swallows them — they stay hidden inside it while it tears across to
+   the next spot — and when it bursts they are standing there. Rai's funnel is blue and full of lightning. */
+function stepStorm(s, d, o, t, dt, x0, x1, g, C, st){ const D = s.dur, R = Math.random, storm = !!d.storm;
+  const grow = 0.32*eOut(segT(t, 0.05, 0.5)) + 0.68*eOut(segT(t, 0.45, 0.9)), go = eIO(segT(t, 0.95, D - 0.8)), fade = segT(t, D - 0.7, D), hide = segT(t, 0.5, 0.8);
+  s.cx = x0 + (x1 - x0)*go; s.grow = grow*(1 - fade); s.spinT = t*4 + t*t*3; s.psScale = fade < 1 ? (d.slow || 0.5) : 1; s.intense = segT(t, 0.45, 0.85)*(1 - fade);
+  o.x = s.cx; o.lift = (16 + Math.sin(t*6)*4)*Math.min(1, t*3)*(1 - fade); st(fade > 0.35 ? 'cheer' : 'ready');
+  if (fade < 0.35) { const rate = 10 + t*t*60; o.sx = Math.cos(t*rate); }
   o.alpha = fade > 0.2 ? 1 : 1 - hide; o.hidden = hide >= 1 && fade <= 0.2;
-  s.darken = 0.5*s.grow; s.tint = [d.tint, 0.16*s.grow]; shake = Math.max(shake, 1 + 5*s.grow*s.intense);
+  s.darken = (storm ? 0.5 : 0.28)*s.grow; s.tint = [d.tint || C[2], (storm ? 0.16 : 0.14)*s.grow]; shake = Math.max(shake, 1 + (d.small ? 3 : 5)*s.grow*s.intense);
   for (let i = 0; i < 2; i++) if (R() < s.grow) ps.add({ x:s.cx + (R() - 0.5)*170*s.grow, y:g - R()*330*s.grow, vx:(R() - 0.5)*140, vy:-60 - R()*120, ttl:0.6, col:rand(C), size:rand([1,2,2]) });
-  if (t > 0.9 && R() < 0.7*s.grow) ps.add({ x:s.cx + (R() - 0.5)*160*s.grow, y:g - 20 - R()*300*s.grow, ttl:0.14, col:R() < 0.5 ? '#fff7a8' : '#ffffff', shape:'bolt', fade:false });
-  if (t > 0.3 && once('s0')) { strike(x0 + 90, g - 4); after(0.12, () => strike(x0 - 80, g - 4)); flash(); shake = Math.max(shake, 10); sfx.boss(); }
-  if (hide >= 1 && once('gone')) { ps.ring(s.cx, g - 80, '#9ae6ff', 120); sfx.dash(); }
-  s.zap = (s.zap || 0) - dt; if (s.grow > 0.7 && go > 0 && fade <= 0 && s.zap <= 0) { s.zap = 0.3 + R()*0.25; strike(s.cx + (R() < 0.5 ? -1 : 1)*(60 + R()*100), g - 4); shake = Math.max(shake, 8); sfx.slash(); }
-  if (fade > 0 && once('burst')) { spark(s.cx, g - 60, C, 60, { s0:180, s1:460, up:140, ttl:1.3, sizes:[1,2,3] }); ps.ring(s.cx, g - 60, '#9ae6ff', 170); ps.ring(s.cx, g - 60, '#ffffff', 110);
-    strike(s.cx, g - 4); after(0.1, () => strike(s.cx - 44, g - 4)); after(0.18, () => strike(s.cx + 44, g - 4)); flash(); shake = Math.max(shake, 14); sfx.boss(); }
+  if (R() < 0.6*s.grow) ps.add({ x:s.cx + (R() < 0.5 ? -1 : 1)*(60 + R()*60)*s.grow, y:g - 4, vx:(R() - 0.5)*200, vy:-40 - R()*60, g:300, ttl:0.5, col:'#d9cdb6', size:rand([1,2]) });   // dust kicked up at the base
+  if (hide >= 1 && once('gone')) { ps.ring(s.cx, g - 80, C[3], 120); sfx.whoosh(); }
+  if (storm) {
+    if (t > 0.6 && R() < 0.7*s.grow) ps.add({ x:s.cx + (R() - 0.5)*160*s.grow, y:g - 20 - R()*300*s.grow, ttl:0.14, col:R() < 0.5 ? '#fff7a8' : '#ffffff', shape:'bolt', fade:false });
+    if (t > 0.3 && once('s0')) { strike(x0 + 90, g - 4); after(0.12, () => strike(x0 - 80, g - 4)); flash(); shake = Math.max(shake, 10); sfx.boss(); }
+    s.zap = (s.zap || 0) - dt; if (s.grow > 0.7 && go > 0 && fade <= 0 && s.zap <= 0) { s.zap = 0.3 + R()*0.25; strike(s.cx + (R() < 0.5 ? -1 : 1)*(60 + R()*100), g - 4); shake = Math.max(shake, 8); sfx.slash(); } }
+  else if (t > 0.3 && once('s0')) sfx.boss();
+  if (fade > 0 && once('burst')) { spark(s.cx, g - 60, C, 60, { s0:180, s1:460, up:140, ttl:1.3, sizes:[1,2,3] }); ps.ring(s.cx, g - 60, C[3], 170); ps.ring(s.cx, g - 60, '#ffffff', 110); shake = Math.max(shake, storm ? 14 : 10); sfx.boss();
+    if (storm) { strike(s.cx, g - 4); after(0.1, () => strike(s.cx - 44, g - 4)); after(0.18, () => strike(s.cx + 44, g - 4)); flash(); } }
 }
 function stepSpecial(dt){
-  if (!SP) return; const s = SP, d = s.d, o = hero.ov, x0 = s.x0, x1 = s.x1, g = floorY; s.t += dt; const t = s.t, R = Math.random, C = d.cols || ['#ffffff','#ffd24a','#ffffff','#fff3a8'];
+  if (!SP) return; if (!hero || !hero.ov) { SP = null; return; }   /* the traveler was swapped mid-move */ const s = SP, d = s.d, o = hero.ov, x0 = s.x0, x1 = s.x1, g = floorY; s.t += dt; const t = s.t, R = Math.random, C = d.cols || ['#ffffff','#ffd24a','#ffffff','#fff3a8'];
   const st = n => { if (o.state !== n) { o.state = n; o.t0 = T; } };
   o.lift = 0; o.rot = 0; o.sx = 1; o.sy = 1; o.alpha = 1; o.hidden = false; o.flip = false; o.piv = 0; s.darken = 0; s.tint = null; s.ghostOn = false; s.gGap = 0.05; s.psScale = 1;
   switch (s.fx) {
@@ -230,13 +234,7 @@ function stepSpecial(dt){
       if (s.H > 20 && R() < 0.9) ps.add({ x:s.crest + 8 + R()*24, y:g - s.H, vx:60 + R()*140, vy:-80 - R()*100, g:420, ttl:0.7, col:R() < 0.6 ? '#ffffff' : '#bfe6ff', size:rand([1,2]) });
       if (crash > 0 && once('crash')) { spark(x1, g - 8, ['#ffffff','#9ad6ff','#3c86e0'], 50, { s0:120, s1:360, up:240, g:520, ttl:1.1, sizes:[1,2,3] }); ps.ring(x1, g - 6, '#ffffff', 130); shake = Math.max(shake, 10); sfx.land(); sfx.boss(); }
       break; }
-    case 'whirl': if (d.storm) { stepStorm(s, d, o, t, dt, x0, x1, g, C, st); break; } { const D = s.dur, grow = eOut(segT(t, 0, 0.7)), go = eIO(segT(t, 0.8, D - 0.8)), fade = segT(t, D - 0.7, D);
-      s.cx = x0 + (x1 - x0)*go; s.grow = grow*(1 - fade); s.psScale = fade < 1 ? (d.slow || 0.5) : 1;
-      o.x = s.cx; o.lift = (34 + Math.sin(t*4)*8)*s.grow; st(fade > 0.4 ? 'cheer' : 'jump'); if (fade < 0.4) o.sx = Math.cos(t*(d.spin || 8));
-      shake = Math.max(shake, (d.small ? 1.6 : 3.4)*s.grow); s.tint = [d.tint || '#ff2a2a', 0.14*s.grow];
-      if (R() < 0.9*s.grow) ps.add({ x:s.cx + (R() - 0.5)*120, y:g - R()*(d.small ? 190 : 270)*s.grow, vx:(R() - 0.5)*90, vy:-40 - R()*90, ttl:0.7, col:rand(C), size:rand([1,2]) });
-      if (fade > 0 && once('burst')) { spark(s.cx, g - 60, C, 46, { s0:160, s1:420, up:120, ttl:1.2, sizes:[1,2,3] }); ps.ring(s.cx, g - 60, C[3] || '#ffffff', 150); shake = Math.max(shake, 10); sfx.boss(); }
-      break; }
+    case 'whirl': stepStorm(s, d, o, t, dt, x0, x1, g, C, st); break;
     case 'vortex': { const sink = segT(t, 0.15, 0.6), go = eIO(segT(t, 0.6, 1.3)), up = segT(t, 1.3, 1.9);
       s.vx = up > 0 ? x1 : x0 + (x1 - x0)*go; s.vr = 64*Math.min(1, t*3)*(1 - segT(t, 1.8, 2.3)); s.up = up;
       if (sink < 1) { o.x = x0; o.sy = 1 - sink*0.6; o.alpha = 1 - sink; st('cheer'); o.sx = Math.cos(t*14); }
@@ -385,18 +383,21 @@ function drawWhirl(cx, g, grow, t, cols, layer, small){ const N = 26, Hh = (smal
       const streak = (j % 4) < 2, c = streak ? cols[Math.min(cols.length - 1, front ? 3 : 2)] : cols[(i + j) % 2];
       ctx.globalAlpha = front ? (streak ? 0.95 : 0.55) : 0.9; PXR(cxx + Math.cos(a)*r - b*1.5, y + Math.sin(a)*r*0.26 - b*0.75, b*3, b*1.5, c); } }
   ctx.globalAlpha = 1; }
-/* the storm funnel: denser and brighter than the other tornadoes, with a solid glowing core in front that hides the rider */
-function drawStorm(s, g, C, layer){ const grow = s.grow, k = s.intense || 0; if (grow < 0.03) return; const cx = s.cx, Hh = 360*grow, N = 34, b = BLK();
-  if (layer === 'back') { ctx.globalAlpha = 0.55*grow; disc(cx, g + 4, 96*grow, C[1], 0.18); const gr = ctx.createRadialGradient(cx, g - Hh*0.45, 10, cx, g - Hh*0.45, Hh*0.75);
-    gr.addColorStop(0, 'rgba(90,170,255,' + (0.45*grow).toFixed(2) + ')'); gr.addColorStop(1, 'rgba(20,60,200,0)'); ctx.globalAlpha = 1; ctx.fillStyle = gr; ctx.fillRect(cx - Hh, g - Hh*1.3, Hh*2, Hh*1.4); }
-  for (let i = 0; i < N; i++) { const y = g + 4 - i*(Hh/N), r = (16 + i*5.2)*grow + 6, cxx = cx + Math.sin(s.spinT*0.8 + i*0.31)*i*1.0, n = 18 + i*2;
-    if (layer === 'front' && k < 0.4 && i > N*(0.12 + k)) continue;   /* while Rai spins up, only the base swirls in front: you can see them turning */
-    if (layer === 'front') { ctx.globalAlpha = (0.12 + 0.5*k)*grow; ctx.fillStyle = i % 2 ? C[2] : C[1]; ctx.beginPath(); ctx.ellipse(cxx, y, r*0.72, r*0.2 + 3, 0, 0, 7); ctx.fill(); }
-    else { ctx.globalAlpha = 0.4; ctx.fillStyle = C[1]; ctx.beginPath(); ctx.ellipse(cxx, y, r, r*0.26 + 2, 0, 0, 7); ctx.fill(); }
-    for (let j = 0; j < n; j++) { const a = s.spinT*(1 + i*0.03) + j*6.283/n - i*0.3, front = Math.sin(a) > 0; if ((layer === 'front') !== front) continue;
+/* the tornado funnel, drawn in chunky pixels: a glow behind, translucent rings and bright horizontal bands that whip
+   around it, widening toward the top. Once it has grown, its front is solid enough to hide whoever is inside. */
+const rgbaOf = (h, a) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a.toFixed(2)})`; };
+function drawStorm(s, g, C, layer){ const grow = s.grow, k = s.intense || 0; if (grow < 0.03) return; const sz = s.d.small ? 0.82 : 1, cx = s.cx, Hh = 370*grow*sz, N = 36, b = BLK();
+  if (layer === 'back') { ctx.globalAlpha = 0.55*grow; disc(cx, g + 4, 100*grow*sz, C[1], 0.18); const gr = ctx.createRadialGradient(cx, g - Hh*0.45, 10, cx, g - Hh*0.45, Hh*0.8);
+    gr.addColorStop(0, rgbaOf(C[3], 0.42*grow)); gr.addColorStop(1, rgbaOf(C[1], 0)); ctx.globalAlpha = 1; ctx.fillStyle = gr; ctx.fillRect(cx - Hh, g - Hh*1.3, Hh*2, Hh*1.4); }
+  for (let i = 0; i < N; i++) { const y = g + 4 - i*(Hh/N), r = ((14 + i*5.6)*grow + 6)*sz, cxx = cx + Math.sin(s.spinT*0.7 + i*0.28)*i*1.1*grow, n = 18 + i*2;
+    if (layer === 'front' && k < 0.4 && i > N*(0.12 + k)) continue;   /* while the traveler spins up, only the base swirls in front: you can see them turning */
+    if (layer === 'front') { ctx.globalAlpha = (0.16 + 0.6*k)*grow*(i < N*0.45 ? 1 : Math.max(0.12, 1 - (i/N - 0.45)*1.9)); ctx.fillStyle = i % 2 ? C[2] : C[1]; ctx.beginPath(); ctx.ellipse(cxx, y, r*0.78, r*0.2 + 3, 0, 0, 7); ctx.fill();
+      if ((i + Math.floor(s.spinT*3)) % 4 === 0) { ctx.globalAlpha = 0.5*grow; PXR(cxx - r*0.75, y - b/2, r*1.5, b, C[3]); } }   /* glowing bands, like a whipping cloud */
+    else { ctx.globalAlpha = 0.42*(1 - 0.75*i/N); ctx.fillStyle = C[1]; ctx.beginPath(); ctx.ellipse(cxx, y, r, r*0.26 + 2, 0, 0, 7); ctx.fill(); }   /* fainter toward the top: an open mouth, not a lid */
+    for (let j = 0; j < n; j++) { const a = s.spinT*(1.2 + i*0.03) + j*6.283/n - i*0.3, front = Math.sin(a) > 0; if ((layer === 'front') !== front) continue;
       const streak = (j % 3) < 2, c = streak ? (front ? (j % 6 === 0 ? C[4] : C[3]) : C[2]) : C[(i + j) % 2 ? 1 : 2];
-      ctx.globalAlpha = front ? (streak ? 1 : 0.7) : 0.95; PXR(cxx + Math.cos(a)*r - b*2, y + Math.sin(a)*r*0.26 - b*0.75, b*4, b*1.5, c); } }
-  ctx.globalAlpha = 1; if (layer === 'front' && grow > 0.2 && k > 0.45) drawArcs(cx, g, grow); }
+      ctx.globalAlpha = front ? (streak ? 1 : 0.7) : 0.95; PXR(cxx + Math.cos(a)*r - b*2.5, y + Math.sin(a)*r*0.26 - b*0.75, b*5, b*1.5, c); } }
+  ctx.globalAlpha = 1; if (layer === 'front' && s.d.storm && grow > 0.2 && k > 0.45) drawArcs(cx, g, grow); }
 /* electric arcs crackling inside Rai's funnel: fresh zigzags every frame, cyan with white cores */
 function drawArcs(cx, g, grow){ const b = BLK(), Hh = 330*grow, n = 3 + Math.floor(Math.random()*3);
   for (let k = 0; k < n; k++) { let y = g - 10 - Math.random()*Hh*0.5, x = cx + (Math.random() - 0.5)*60*grow; const steps = 6 + Math.floor(Math.random()*6), col = Math.random() < 0.5 ? '#bff4ff' : '#fff7a8';
@@ -436,7 +437,7 @@ function drawOverlay(){ let dark = SP ? SP.darken : 0, tint = SP ? SP.tint : nul
 function drawSpecial(layer){ const s = SP; if (!s) return; const g = floorY, C = s.d.cols || [];
   switch (s.fx) {
     case 'wave': if (layer === 'back') { drawWave(s.crest, s.H, g, C); if (s.once.crash) { const k2 = segT(s.t, 1.9, 2.6); ctx.globalAlpha = 1 - k2; disc(s.x1, g + 4, 60 + k2*140, '#ffffff', 0.12); ctx.globalAlpha = 1; } } break;
-    case 'whirl': if (s.d.storm) { drawStorm(s, g, C, layer); break; } drawWhirl(s.cx, g, s.grow, s.t, C, layer, s.d.small); if (layer === 'back' && s.grow > 0.05) { ctx.globalAlpha = 0.5*s.grow; disc(s.cx, g + 4, 80*s.grow, C[1], 0.16); ctx.globalAlpha = 1; } if (layer === 'front' && s.d.storm && s.grow > 0.2) drawArcs(s.cx, g, s.grow); break;
+    case 'whirl': drawStorm(s, g, C, layer); break;
     case 'vortex': if (layer === 'back') { for (let i = 0; i < 6; i++) dots(s.vx, g + 2, s.vr*(1 - i/6), C[(i % 3) + 1], 18, 0.22, -s.t*8*(1 + i*0.3)); if (s.up > 0 && s.up < 0.85) { const h = hero.ov ? hero.ov.lift : 0, b = BLK()*2; for (let y = 0; y < h; y += b) PXR(s.x1 - 14 + Math.sin(y*0.2 + T*20)*2, g - y - b, 28, b, (y/b) % 3 ? C[2] : C[3]); } } break;
     case 'vanish': if (layer === 'front' && s.d.kind === 'fox') { const n = s.d.nine ? 9 : 3, cx = hero.ov && !hero.ov.hidden ? hero.ov.x : s.tx, cy = g - 60, rr = s.d.nine ? 70 : 48;
         for (let i = 0; i < n; i++) { const a = s.t*4 + i/n*6.283, x = cx + Math.cos(a)*rr, y = cy + Math.sin(a)*rr*0.6, fl = Math.sin(T*20 + i)*2; disc(x, y, 10, C[1]); disc(x, y - 4 + fl, 7, C[2]); disc(x, y - 7 + fl, 4, C[3]); } } break;
@@ -685,7 +686,11 @@ function gainXp(n){
 const xpLine = () => { const id = PR.char(), l = PR.charLevel(id), nm = hero.sprite.def.name; return `★ ${escHTML(nm.short || nm.en)} Lv ${l}${l < 10 ? ' · ' + (PR.XP_AT[l+1] - PR.charXp(id)) + ' XP to Lv ' + (l+1) : ' · MAX'}`; };
 
 /* ================= overlays ================= */
-function showOverlay(html, cls=''){ overlay._keys = null; overlay.className = 'overlay show ' + cls; overlay.innerHTML = html; paintArts(); wrap.classList.add('menu'); layout(); overlay.scrollTop = 0; const f = overlay.querySelector('[autofocus]'); if (f) f.focus(); return overlay; }
+function showOverlay(html, cls=''){ overlay._keys = null; overlay.className = 'overlay show ' + cls; overlay.innerHTML = html; paintArts(); wrap.classList.add('menu'); layout(); fitPanel(); overlay.scrollTop = 0; const f = overlay.querySelector('[autofocus]'); if (f) f.focus(); return overlay; }
+/* a menu taller than the stage is shrunk to fit (down to 60%); past that the overlay scrolls */
+function fitPanel(){ const p = overlay && overlay.firstElementChild; if (!p || !overlay.classList.contains('show') || overlay.classList.contains('title')) return;
+  p.style.zoom = ''; const avail = overlay.clientHeight - 16, h = p.offsetHeight; if (avail > 120 && h > avail) p.style.zoom = Math.max(0.55, avail/h).toFixed(3); }
+G.fitPanel = fitPanel;
 function hideOverlay(){ overlay.className = 'overlay'; overlay.innerHTML = ''; wrap.classList.remove('menu'); layout(); }
 const coinPill = () => `<span class="coin-pill" data-coins><i class="koban"></i><b>${fmt(PR.coins())}</b></span>`;
 function syncCoins(){ $$('[data-coins] b').forEach(b => b.textContent = fmt(PR.coins())); }
@@ -807,7 +812,7 @@ function showSetup(a){
       ${packSel}${lists.length ? `<select id="setupList" aria-label="Custom list">${lists.map(x => `<option value="${escHTML(x.id)}" ${x.id===JV.vocab.selectedListId()?'selected':''}>${escHTML(x.name)} (${x.count})</option>`).join('')}</select>` : ''}<p class="s-note" id="srcNote"></p>`, ''],
     ['むき','Direction', `<div class="seg">${chip('data-mode','recall','English → 日本語')}${chip('data-mode','meaning','日本語 → English')}</div><div class="chips">${chip('data-fur','1','ふ Furigana')}</div><p class="s-note">You can flip direction while playing — the level you are on starts again.</p>`, ''],
     ['どうし','Verbs &amp; forms', `<div class="chips">${[['1','五段 Godan'],['2','一段 Ichidan'],['irr','不規則 Irregular']].map(([v,l]) => chip('data-group',v,l)).join('')}</div><div class="chips">${[['dict','辞書形 Dictionary'],['masu','ます-form'],['te','て-form']].map(([v,l]) => chip('data-form',v,l)).join('')}</div><p class="s-note" id="verbNote"></p>`, 's-verbs'],
-    ['わざ','Special ability', `<div class="chips">${Object.entries(ABIL).map(([id,a]) => chip('data-abil', id, `${abilOpen(id) ? '' : '🔒 '}${a.jp} <small>${a.en}</small>`, abilOpen(id) ? '' : 'disabled')).join('')}</div><p class="s-note" id="abilNote"></p>`, ''],
+    ['わざ','Special ability', `<div class="chips abil-chips">${Object.entries(ABIL).map(([id,a]) => chip('data-abil', id, `${abilOpen(id) ? '' : '🔒 '}${a.jp} <small>${a.en}</small>`, (abilOpen(id) ? '' : 'disabled ') + `title="${escHTML(a.desc + (abilOpen(id) ? '' : ' — to unlock: ' + a.needText))}"`)).join('')}</div><p class="s-note" id="abilNote"></p>`, ''],
     ['むずかしさ','Difficulty', `<div class="diffs">${Object.entries(DIFF).map(([id,d]) => `<button class="diff" type="button" data-diff="${id}"><b>${d.jp}</b><span>${d.en}</span>${stars(d.stars)}<small>${d.note}</small><em>小判 ×${d.mult}${d.loot > 1 ? ' · たから ×' + d.loot : ''}</em></button>`).join('')}</div>`, '']
   ];
   showOverlay(`<div class="panel setup2 wiz">
@@ -818,7 +823,7 @@ function showSetup(a){
     <div class="wiz-dots">${pages.map((p, i) => `<button type="button" data-dot="${i}" aria-label="Step ${i+1}: ${p[1].replace('&amp;','and')}"></button>`).join('')}</div>
     <div class="s-foot"><button class="btn secondary sm" id="sBack" type="button">← もどる</button><button class="btn secondary sm" id="sHelp" type="button">⌨ How to type Japanese</button><span id="setupErr" class="setup-err" aria-live="polite"></span><button class="btn gold big" id="sGo" type="button" autofocus>${bi('しゅっぱつ！','Set off!')}</button></div></div>`, 'dim');
   const curSrc = () => { const st = PR.settings(); return st.wordsrc === 'pack' && JV.packs.byId[st.pack] ? 'pack' : JV.vocab.gameSource().type; };
-  const show = () => { $$('[data-pg]', overlay).forEach(s => s.classList.toggle('cur', +s.dataset.pg === pg)); $$('[data-dot]', overlay).forEach(d => d.classList.toggle('on', +d.dataset.dot === pg)); $('#wPrev').disabled = pg === 0; $('#wNext').disabled = pg === pages.length-1; };
+  const show = () => { $$('[data-pg]', overlay).forEach(s => s.classList.toggle('cur', +s.dataset.pg === pg)); $$('[data-dot]', overlay).forEach(d => d.classList.toggle('on', +d.dataset.dot === pg)); $('#wPrev').disabled = pg === 0; $('#wNext').disabled = pg === pages.length-1; fitPanel(); };
   /* everything updates in place — no re-render, so nothing flickers */
   const sync = () => { const st = PR.settings(), src = curSrc(), verbs = src === 'builtin';
     $$('[data-src]', overlay).forEach(b => on(b, b.dataset.src === src)); const ls = $('#setupList'), ps = $('#setupPack'); if (ls) ls.classList.toggle('hidden', src !== 'custom'); ps.classList.toggle('hidden', src !== 'pack'); if (st.pack && JV.packs.byId[st.pack]) ps.value = st.pack;
@@ -828,7 +833,7 @@ function showSetup(a){
     $('#verbNote').textContent = verbs ? 'Choose which verb groups and forms to practice.' : 'These options apply to Verb Practice only.';
     $$('[data-diff]', overlay).forEach(b => on(b, b.dataset.diff === st.difficulty));
     const cur = curAbil(); $$('[data-abil]', overlay).forEach(b => on(b, b.dataset.abil === cur));
-    const locked = Object.keys(ABIL).filter(id => !abilOpen(id)).map(id => ABIL[id]); $('#abilNote').innerHTML = `<b>${ABIL[cur].jp}</b> — ${ABIL[cur].desc} Charges as you answer. When it is full, press <kbd>Space</kbd> (with the answer box empty) or <kbd>Tab</kbd>, or type <b>つかえ</b> (tsukae).${locked.length ? ' <span>' + locked.map(a => `🔒 ${a.en}: ${a.needText}`).join(' · ') + '</span>' : ''}`;
+    const locked = Object.keys(ABIL).filter(id => !abilOpen(id)).map(id => ABIL[id]); $('#abilNote').innerHTML = `<b>${ABIL[cur].jp}</b> — ${ABIL[cur].desc} When the gauge is full: <kbd>Space</kbd> (answer box empty), <kbd>Tab</kbd>, or type <b>つかえ</b>.${locked.length ? `<details class="abil-locks"><summary>🔒 How to unlock the other ${locked.length}</summary>${locked.map(a => `${a.en}: ${a.needText}`).join(' · ')}</details>` : ''}`;
     $('#setupErr').textContent = ''; };
   const pickPack = id => { const p = JV.packs.byId[id] || JV.packs.list[0]; PR.setSetting('wordsrc', 'pack'); PR.setSetting('pack', p.id); if (p.mode) PR.setSetting('mode', p.mode); };
   overlay.onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset, st = PR.settings(), tog = (key, v) => PR.setSetting(key, st[key].includes(v) ? st[key].filter(x => x !== v) : st[key].concat(v));
@@ -1548,7 +1553,7 @@ G.init = () => {
   document.addEventListener('keydown', e => { if (isSpace(e) && !e.repeat && mode === 'paused' && run && run.paused && $('#pResume') && !(e.target.closest && e.target.closest('button,input,select,textarea,a'))) { e.preventDefault(); pause(false); } });
   if (window.visualViewport) { const fit = () => { if ($('#gameCard').classList.contains('theatre')) layout(); }; visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
   JV.bus.on('music:track', t => { const n = $('#np'); if (n) n.textContent = `♪ ${t.title} — ${t.artist}`; $$('.pl-track').forEach(b => b.classList.toggle('on', b.dataset.track === t.id)); });
-  if (window.ResizeObserver) new ResizeObserver(layout).observe(wrap); window.addEventListener('resize', layout);
+  if (window.ResizeObserver) new ResizeObserver(layout).observe(wrap); window.addEventListener('resize', layout); window.addEventListener('resize', () => fitPanel()); overlay.addEventListener('toggle', () => fitPanel(), true);
   JV.bus.on('coins:changed', syncCoins); JV.bus.on('loadout:changed', () => { if (mode === 'title') { G.refreshHero(); spawnPet(); const c = hero.sprite.def, w = $('#titleWho'); if (w) w.innerHTML = `${escHTML(c.name.jp)} <small>${escHTML(c.name.short||c.name.en)}</small>`; } });
   layout(); showTitle(); requestAnimationFrame(loop);
 };

@@ -644,3 +644,15 @@ body.theatre-on #toasts{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 64px
 .prompt.tiny .p-main{font-size:.6em}
 .p-hint{display:block;margin-top:3px;font:800 13px var(--font-jp);color:#1d6fa8;background:#e6f6ff;border-radius:6px;padding:1px 8px}
 @media (prefers-reduced-motion:reduce){.prompt.zig,.prompt.flick,.prompt.wob .p-main,.prompt.jolt{animation:none}}
+/* tall menus: centered when they fit, scrollable from the top when they do not (never clipped at the top or bottom) */
+.overlay.dim,.overlay.clear{align-items:flex-start}
+.overlay.dim>.panel,.overlay.clear>.panel{margin-top:auto;margin-bottom:auto}
+/* the ability page has the most to say: tighter chips and a smaller note */
+.wiz .s-card [data-abil]{padding:4px 10px}
+#abilNote{font-size:12.5px;line-height:1.45}
+.abil-chips{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.wiz .abil-chips .chip{padding:3px 4px;font-size:14px;line-height:1.2;text-align:center}
+.wiz .abil-chips .chip small{font-size:10px}
+.abil-locks{margin-top:3px;font-size:11.5px;color:#6a5e50}.abil-locks summary{cursor:pointer;font-weight:800}
+@media (max-width:560px){.abil-chips{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:561px){.wiz .diffs{grid-template-columns:repeat(4,minmax(0,1fr))}.wiz .diff small{font-size:11px}}
