@@ -177,12 +177,13 @@ const SPECIALS = G.SPECIALS = {
   chochin:        SPX('ちょうちんながし', 'Lantern Drift', 9, 'leap', { launch:'lantern', cols:['#e9503a','#ffd24a','#fff3a8','#ffffff'] }),
   tsuru:          SPX('せんねんのまい', 'Thousand-Year Soar', 10, 'leap', { launch:'soar', cols:['#ffffff','#e8384a','#fff6c0','#c8d8f0'] }),
   ninja:          SPX('しゅりけんのじゅつ', 'Shuriken Storm', 7, 'ninja', { cols:['#3a3448','#8a849a','#d8d4e4','#d6404a'] }),
+  hayate:         SPX('むげんざん', 'Phantom Thousand Cuts', 8, 'hayate', { cols:['#161226','#3e3858','#d8303a','#ffffff','#9fe4ff'] }),
   kyubi:          SPX('きゅうびのほむら', 'Nine-Tail Inferno', 9, 'vanish', { kind:'fox', nine:true, cols:['#1a3a8a','#3a8ae8','#8ad8ff','#e0ffff'] }),
   ryu:            SPX('りゅうのぼり', 'Dragon Ascent', 10, 'leap', { launch:'dragon', cols:['#1f6a4a','#3cc07a','#ffd24a','#fff6c0'] }),
   _default:       SPX('ひっさつ', 'Special Move', 8, 'leap', { launch:'pounce', cols:['#ffd24a','#ffffff','#ff8a3a','#fff3a8'] })
 };
 /* the ninja's everyday moves: a forward roll or a flying kick, with a star thrown at the word */
-const MINI = { flip:SPX('', '', 0, 'flip', { dur:0.78, mini:true, cols:['#ffffff','#fff3a8','#ffd24a'] }), twirl:SPX('', '', 0, 'twirl', { dur:0.85, mini:true, cols:['#ffffff','#9fe4ff','#ffb3c8','#fff3a8'] }), roll:SPX('', '', 0, 'roll', { dur:0.62, mini:true, cols:['#3a3448','#8a849a','#d8d4e4'] }), kick:SPX('', '', 0, 'kick', { dur:0.62, mini:true, cols:['#3a3448','#8a849a','#d8d4e4'] }) };
+const MINI = { flip:SPX('', '', 0, 'flip', { dur:0.78, mini:true, cols:['#ffffff','#fff3a8','#ffd24a'] }), twirl:SPX('', '', 0, 'twirl', { dur:0.85, mini:true, cols:['#ffffff','#9fe4ff','#ffb3c8','#fff3a8'] }), roll:SPX('', '', 0, 'roll', { dur:0.62, mini:true, cols:['#3a3448','#8a849a','#d8d4e4'] }), blink:SPX('', '', 0, 'blink', { dur:0.7, mini:true, cols:['#161226','#d8303a','#ffffff','#9fe4ff'] }), kick:SPX('', '', 0, 'kick', { dur:0.62, mini:true, cols:['#3a3448','#8a849a','#d8d4e4'] }) };
 /* leap timing per take-off: preparation, time in the air, peak height */
 const LEAPS = { pounce:[0.45,0.7,70], puff:[0.35,0.85,90], lily:[0.35,1.0,150], sprout:[0.7,0.9,140], rocket:[0.55,0.9,150], moon:[0.35,1.5,170,1], geyser:[0.7,0.9,160],
   eruption:[1.0,1.1,190], lantern:[0.4,1.5,120,1], soar:[0.45,1.6,170,1], dragon:[0.5,1.6,190,1], bloom:[0.35,0.9,110], smash:[0.3,0.9,100], quake:[0.35,0.8,110] };
@@ -190,7 +191,7 @@ const specialOf = id => SPECIALS[id] || SPECIALS._default;
 let SP = null; const SHOTS = [], BIGFX = [];
 G._special = () => SP;
 function specialDur(d){ if (d.dur) return d.dur; if (d.fx === 'leap') { const L = LEAPS[d.launch || d.land] || LEAPS.pounce; return L[0] + L[1] + 0.6; }
-  return { wave:2.6, vortex:2.4, lightning:2.1, vanish:2.0, dash:1.9, swim:2.1, crescent:2.0, clones:2.0, roll:1.8, tumble:2.2, bounce3:2.0, rainbow:2.4, ninja:2.4, kick:0.62 }[d.fx] || 2; }
+  return { wave:2.6, vortex:2.4, lightning:2.1, vanish:2.0, dash:1.9, swim:2.1, crescent:2.0, clones:2.0, roll:1.8, tumble:2.2, bounce3:2.0, rainbow:2.4, ninja:2.4, kick:0.62, hayate:3.0 }[d.fx] || 2; }
 function startSpecial(x0, x1, then, mini){
   const id = hero.sprite.charId, d = mini ? MINI[mini] : specialOf(id), dur = specialDur(d);
   SP = { id, d, fx:d.fx, t:0, dur, x0, x1, then, once:{}, ghosts:[], gAcc:0, mini:!!mini, path:[], psScale:1, darken:0, tint:null };
@@ -311,6 +312,31 @@ function stepSpecial(dt){
         if (R() < 0.9) ps.add({ x:o.x, y:g - o.lift - 20, vx:-40 - R()*60, vy:(R() - 0.5)*40, ttl:0.8, col:`hsl(${Math.round(R()*360)} 90% 65%)`, shape:'star', size:1 }); }
       else { o.x = x1; st('cheer'); }
       break; }
+    /* Hayate's everyday move: crouch, vanish into a blur, and arrive mid-cut with a crescent of white and red */
+    case 'blink': { const go = segT(t, 0.1, 0.27), dir = x1 >= x0 ? 1 : -1;
+      if (go <= 0) { o.x = x0; st('ready'); o.sy = 1 - 0.12*segT(t, 0, 0.1); o.sx = 1 + 0.06*segT(t, 0, 0.1); }
+      else if (go < 1) { o.x = x0 + (x1 - x0)*eOut(go); st('dash'); o.sx = 1.22; o.sy = 0.9; o.alpha = 0.8; s.ghostOn = true; s.gGap = 0.008;
+        if (R() < 0.9) ps.add({ x:o.x - dir*(20 + R()*40), y:g - 10 - R()*80, vx:-dir*(300 + R()*200), ttl:0.22, col:rand(['#ffffff','#d8d4e4','#d8303a']), size:rand([1,2]) }); }
+      else { o.x = x1; st(t < 0.55 ? 'slash' : 'ready'); }
+      if (go > 0 && once('go')) sfx.whoosh();
+      if (go >= 1 && once('cut')) { addBig('cut', { x:x1 + dir*24, y:g - 64, r:62, dir, ttl:0.5, th:16 }); spark(x1 + dir*40, g - 70, ['#ffffff','#ffb3b3','#d8303a'], 16, { s0:100, s1:280, ttl:0.5 }); shake = Math.max(shake, 5); sfx.slash(); setTimeout(() => sfx.slash(), 70); }
+      break; }
+    /* Hayate's special: a smoke bomb, then a storm of blurred cuts back and forth across the dark —
+       then stillness, the scabbard clicks, and every cut opens at once with a volley of stars */
+    case 'hayate': { const dashes = 6, d0 = 0.35, dd = 0.17, endD = d0 + dashes*dd, click = 2.0;
+      s.darken = 0.6*Math.min(1, t*4)*(1 - segT(t, 2.3, 3.0)); s.tint = ['#d8303a', 0.12*Math.min(1, t*3)*(1 - segT(t, 2.2, 2.9))];
+      if (t > 0.15 && once('bomb')) { addBig('smoke', { x:x0, y:g - 40, ttl:1.0, r:110, cols:['#2a2438','#4a4458','#8a849a'] }); addBig('glow', { x:LW*0.5, y:150, ttl:2.7, r:260, col:'rgba(216,48,58,' }); sfx.dash(); sfx.boss(); shake = Math.max(shake, 6); }
+      if (!s.pts) { const L0 = Math.max(70, Math.min(x0, x1) - 170), L1 = Math.min(LW - 70, Math.max(x0, x1) + 170); s.pts = [{ x:x0, h:0 }]; for (let i = 0; i < dashes; i++) s.pts.push({ x:i % 2 ? L0 + R()*60 : L1 - R()*60, h:30 + R()*130 }); s.pts.push({ x:x1, h:0 }); }
+      if (t < d0) { o.x = x0; st('ready'); o.sy = 0.9; o.alpha = t > 0.2 ? 1 - segT(t, 0.2, d0) : 1; }
+      else if (t < endD + dd) { const i = Math.min(dashes, Math.floor((t - d0)/dd)), u = eOut(segT(t - d0 - i*dd, 0, dd*0.75)), a = s.pts[i], b = s.pts[i + 1];
+        o.x = a.x + (b.x - a.x)*u; o.lift = a.h + (b.h - a.h)*u; o.flip = b.x < a.x; st('slash'); o.rot = (b.x < a.x ? 1 : -1)*0.25; o.sx = 1.2; o.alpha = 0.92; s.ghostOn = true; s.gGap = 0.006;
+        if (u >= 1 && once('d' + i)) { const ang = (R() - 0.5)*1.1, len = 230 + R()*120, cx = b.x, cy = g - b.h - 50;
+          addBig('slice', { x0:cx - Math.cos(ang)*len/2, y0:cy - Math.sin(ang)*len/2, x1:cx + Math.cos(ang)*len/2, y1:cy + Math.sin(ang)*len/2, ttl:click - t + 0.6, pop:click - t });
+          spark(cx, cy, ['#ffffff','#d8303a'], 10, { s0:80, s1:220, ttl:0.4 }); shake = Math.max(shake, 4); sfx.slash(); } }
+      else { o.x = x1; o.flip = false; st(t < click + 0.15 ? 'ready' : 'cheer'); if (t < click) { o.sy = 0.94; } }
+      if (t > click && once('click')) { flash(); shake = Math.max(shake, 16); sfx.boss(); sfx.combo(4); ps.text(x1, g - 190, 'ZAN!', { scale:6, col:'#ffffff', ttl:1.2 });
+        for (let i = 0; i < 8; i++) after(i*0.05, () => throwStar(x1 + 18, g - 70, 120 + R()*(LW - 240), 60 + R()*(g - 200), { ttl:0.28, big:true, kunai:i % 3 === 2 })); }
+      break; }
     case 'ninja': { const xm = x0 + (x1 - x0)*0.45, roll = segT(t, 0.15, 0.85), kick = segT(t, 1.25, 1.75);
       if (t > 0.08 && once('smoke')) { addBig('smoke', { x:x0, y:g - 40, ttl:0.8, r:64, cols:['#d8d4e4','#8a849a','#ffffff'] }); sfx.dash(); }
       if (roll <= 0) { o.x = x0; st('ready'); }
@@ -355,11 +381,14 @@ function landFx(kind, x, C){ const g = floorY;
   else { ps.ring(x, g - 6, C[2] || '#ffffff', 100); spark(x, g - 8, C, 24, { s0:100, s1:300 }); shake = Math.max(shake, 4); sfx.land(); }
 }
 /* throwing stars: they spin to their target and burst */
-function throwStar(x, y, tx, ty, o={}){ SHOTS.push({ x, y, tx, ty, t:0, ttl:o.ttl || 0.2, big:!!o.big }); sfx.slash(); }
+function throwStar(x, y, tx, ty, o={}){ SHOTS.push({ x, y, tx, ty, t:0, ttl:o.ttl || 0.2, big:!!o.big, kunai:!!o.kunai }); sfx.slash(); }
 function stepShots(dt){ for (let i = SHOTS.length - 1; i >= 0; i--) { const s = SHOTS[i]; s.t += dt; if (s.t >= s.ttl) { SHOTS.splice(i, 1);
   ps.burst(s.tx, s.ty, s.big ? 26 : 14, { cols:['#fff3a8','#ffb347','#ff6a3a','#ffffff'], s0:80, s1:s.big ? 320 : 200, up:40, g:200, ttl:0.6, sizes:[1,2,2] }); ps.ring(s.tx, s.ty, '#ffd24a', s.big ? 84 : 50); ps.dust(s.tx, s.ty, 4, '#8a849a'); shake = Math.max(shake, s.big ? 6 : 3); sfx.land(); } } }
 function drawShots(){ const b = Math.max(2, Math.round(U));
   SHOTS.forEach(s => { const k2 = s.t/s.ttl, x = s.x + (s.tx - s.x)*k2, y = s.y + (s.ty - s.y)*k2 - Math.sin(k2*Math.PI)*24, sz = s.big ? 2.2 : 1.6;
+    if (s.kunai) { ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(s.ty - s.y, s.tx - s.x)); const q = b*sz*0.8;   /* a kunai flies point-first */
+      ctx.fillStyle = '#2a2438'; ctx.fillRect(-q*5, -q*0.5, q*3, q); ctx.fillStyle = '#d8303a'; ctx.fillRect(-q*4.2, -q*0.5, q*0.6, q); ctx.fillRect(-q*2.6, -q*0.5, q*0.6, q);
+      ctx.strokeStyle = '#8a849a'; ctx.lineWidth = q*0.6; ctx.strokeRect(-q*6.4, -q*0.7, q*1.4, q*1.4); ctx.fillStyle = '#b8bccb'; ctx.fillRect(-q*2, -q, q*3.2, q*2); ctx.fillStyle = '#e8ecf4'; ctx.fillRect(-q*2, -q, q*3.2, q*0.7); ctx.fillRect(q*1.2, -q*0.5, q*1.2, q); ctx.restore(); return; }
     ctx.save(); ctx.translate(x, y); ctx.rotate(s.t*28); ctx.fillStyle = '#5a5468'; ctx.fillRect(-b*sz, -b*sz, b*2*sz, b*2*sz);
     ctx.fillStyle = '#d8d4e4'; [[0,-1],[1,0],[0,1],[-1,0]].forEach(([ax, ay]) => { ctx.fillRect(ax*b*2*sz - b*0.5*sz, ay*b*2*sz - b*0.5*sz, b*sz, b*sz); ctx.fillRect(ax*b*3.2*sz - b*0.5*sz, ay*b*3.2*sz - b*0.5*sz, b*sz, b*sz); });
     ctx.fillStyle = '#ffffff'; ctx.fillRect(-b*0.5, -b*0.5, b, b); ctx.restore(); }); }
@@ -416,6 +445,20 @@ function addBig(type, o){ BIGFX.push(Object.assign({ type, t:0, ttl:1.4, once:{}
 function stepBig(dt){ for (let i = BIGFX.length - 1; i >= 0; i--) { const f = BIGFX[i]; f.t += dt; const B = BIG[f.type]; if (B && B.step) B.step(f, dt); if (f.t >= f.ttl) BIGFX.splice(i, 1); } }
 function drawBig(layer){ BIGFX.forEach(f => { const B = BIG[f.type]; if (B && B[layer]) B[layer](f, clamp(f.t/f.ttl, 0, 1)); }); }
 const BIG = {
+  /* Hayate's crescent: a fat arc of white with a red edge, swept in a blink and fading */
+  cut:{ front(f, k2){ const a = 1 - eOut(k2), sweep = Math.min(1, k2*6), n = 34, a0 = -2.5, a1 = 1.0; if (a <= 0.02) return;
+    for (let i = 0; i <= n*sweep; i++) { const u = i/n, an = a0 + (a1 - a0)*u, th = Math.sin(u*Math.PI)*(f.th || 14) + 2, x = f.x + Math.cos(an)*f.r*(f.dir || 1), y = f.y + Math.sin(an)*f.r*0.8;
+      ctx.globalAlpha = a*0.6; PXR(x - th*0.6, y - th*0.6, th*1.2, th*1.2, '#d8303a'); ctx.globalAlpha = a; PXR(x - th*0.32, y - th*0.32, th*0.64, th*0.64, '#ffffff'); } ctx.globalAlpha = 1; } },
+  /* a straight cut hanging in the air until f.pop, then it bursts open */
+  slice:{ front(f, k2){ const t = f.t, grow = Math.min(1, t/0.08), popped = t >= f.pop, k3 = popped ? segT(t, f.pop, f.ttl) : 0, b = BLK();
+    if (popped && !f.once.p) { f.once.p = 1; for (let i = 0; i < 12; i++) { const u = Math.random(); ps.add({ x:f.x0 + (f.x1 - f.x0)*u, y:f.y0 + (f.y1 - f.y0)*u, vx:(Math.random() - 0.5)*240, vy:-80 - Math.random()*160, g:300, ttl:0.7, col:rand(['#ffffff','#d8303a','#ffb3b3']), size:rand([1,2]) }); } }
+    const x1 = f.x0 + (f.x1 - f.x0)*grow, y1 = f.y0 + (f.y1 - f.y0)*grow, len = Math.hypot(x1 - f.x0, y1 - f.y0), m = Math.max(1, Math.round(len/b)), nx = -(y1 - f.y0)/(len || 1), ny = (x1 - f.x0)/(len || 1);
+    const line = (off, w, col, a) => { ctx.globalAlpha = a; for (let j = 0; j <= m; j++) { const px = f.x0 + (x1 - f.x0)*j/m + nx*off, py = f.y0 + (y1 - f.y0)*j/m + ny*off; PXR(px - w/2, py - w/2, w, w, col); } };
+    if (!popped) { line(0, b*(t < 0.12 ? 4 : 2.2), '#d8303a', 0.45); line(0, b*(t < 0.12 ? 2 : 1), '#ffffff', 0.95); }
+    else { const a = 1 - eOut(k3), off = b*(1 + 7*eOut(k3));   /* the cut opens: two edges spring apart, a flash runs down the middle */
+      if (k3 < 0.25) line(0, b*3*(1 - k3*4), '#ffffff', 1);
+      [off, -off].forEach(o2 => { line(o2, b*2, '#d8303a', a*0.6); line(o2, b, '#ffffff', a); }); }
+    ctx.globalAlpha = 1; } },
   smoke:{ front(f, k2){ const n = 7; for (let i = 0; i < n; i++) { const a = i/n*6.28 + f.x*0.01, rr = f.r*(0.3 + k2*0.7), x = f.x + Math.cos(a)*rr*0.8, y = f.y + Math.sin(a)*rr*0.45 - k2*30;
     ctx.globalAlpha = Math.max(0, 1 - k2)*0.9; disc(x, y, f.r*0.42*(0.6 + k2*0.6), f.cols[i % f.cols.length]); } ctx.globalAlpha = 1; } },
   glow:{ back(f, k2){ const gr = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r*(0.6 + k2)); gr.addColorStop(0, f.col + (0.6*(1 - k2)).toFixed(2) + ')'); gr.addColorStop(1, f.col + '0)'); ctx.fillStyle = gr; ctx.fillRect(f.x - f.r*2, f.y - f.r*2, f.r*4, f.r*4); } },
@@ -710,7 +753,7 @@ function showTitle(){
         <div class="title-row"><button class="btn menu" id="tShop">${bi('おみせ','Shop')}</button><button class="btn menu" id="tWardrobe">${bi('キャラクター','Character')}</button><button class="btn menu" id="tRecords">${bi('じっせき','Records')}</button><button class="btn menu" id="tSave">${bi('セーブ・ロード','Save &amp; Load')}</button></div>
         <div class="title-row small"><button class="btn secondary sm" id="tBoard">🏆 Leaderboard</button><button class="btn secondary sm" id="tSound">♪ Sound</button></div>
       </div>
-      <p class="title-credit">An interactive verb adventure by <a href="https://sites.google.com/view/coleshort/" target="_blank" rel="noopener">かつ</a> · ©2026</p></div>`, 'title');
+      <p class="title-credit">An interactive verb adventure by <a href="https://sites.google.com/view/coleshort/" target="_blank" rel="noopener">かつ</a> · ©2026 · ver. 2.0</p></div>`, 'title');
   $('#tStart').onclick = () => { AU.start(); showModes(); };
   $('#tSave').onclick = () => { AU.start(); showSaveLoad(showTitle); };
   $('#tShop').onclick = () => { AU.start(); JV.shop.open('shop'); };
@@ -1016,7 +1059,8 @@ function fireSpecial(){
 }
 G._t2 = { fireSpecial, sp:() => run && run.spCharge };
 function correct(c, romaji, burn, viaSp){
-  const pts = burn ? 5 : points(c), first = !burn && !viaSp && c.tries === 0, mult = coinMult();
+  const dbl = !burn && run.dblPts > 0; if (dbl) run.dblPts--;
+  const pts = burn ? 5 : points(c)*(dbl ? 2 : 1), first = !burn && !viaSp && c.tries === 0, mult = coinMult();
   run.score += pts; run.correct++; run.correctLevel++; run.qIndex++; run.combo = burn ? run.combo : (first || c.kept || viaSp) ? run.combo+1 : 1; run.bestCombo = Math.max(run.bestCombo, run.combo);
   const comboBonus = run.combo >= 20 ? 5 : run.combo >= 10 ? 3 : run.combo >= 5 ? 2 : run.combo >= 3 ? 1 : 0, kana = run.mode === 'recall' && !romaji && !burn;
   let coins = Math.round((Math.max(1, Math.ceil(pts/2)) + comboBonus + (first ? (PR.hasTrait('coin') ? 2 : 1) : 0) + (kana?1:0)) * mult * (c.fast ? 2 : 1));
@@ -1028,12 +1072,15 @@ function correct(c, romaji, burn, viaSp){
   const cx = c.x + c.w/2, cy = clamp(c.y + 30, 30, LH-80);
   if (burn) { burnCard(c.el); if (c.belt && belt) belt.deco.push({ x:c.x + c.w/2, food:null, kind:c.dish.kind, dome:false }); } else if (c.belt && belt) eatCard(c); else sliceCard(c.el); if (c === run.cur2) run.cur2 = null; else { run.cur = run.cur2 || null; run.cur2 = null; } input.value = '';
   sfx.correct(Math.min(9, run.combo-1)); sfx.dash(); setTimeout(() => sfx.slash(), 60);
-  if (!burn && !c.belt) ps.slash(cx, cy, c.w*0.9, -34); if (!burn && hero.sprite.charId === 'ninja') throwStar(hero.x + 18, hero.y - 64, cx, cy); ps.burst(cx, cy, 10, { cols:['#ffffff','#fff3a8','#ffd24a'], s0:60, s1:200, ttl:0.6, shape:'star' }); ps.ring(cx, cy, '#ffffff', 46);
+  if (!burn && !c.belt) ps.slash(cx, cy, c.w*0.9, -34); if (!burn && hero.sprite.charId === 'ninja') throwStar(hero.x + 18, hero.y - 64, cx, cy);
+  if (!burn && hero.sprite.charId === 'hayate') { const hx0 = hero.x + 18, hy0 = hero.y - 70, kn = run.combo % 3 === 0; for (let i = 0; i < 3; i++) after(i*0.045, () => throwStar(hx0, hy0, cx + (i - 1)*30, cy + (i - 1)*12, { ttl:0.2 + i*0.02, kunai:kn && i === 1 })); } ps.burst(cx, cy, 10, { cols:['#ffffff','#fff3a8','#ffd24a'], s0:60, s1:200, ttl:0.6, shape:'star' }); ps.ring(cx, cy, '#ffffff', 46);
   ps.text(cx, cy-34, '+'+(pts%1 ? pts.toFixed(1) : pts), { scale:4, col:'#ffffff' });
   if (run.combo >= 3) ps.text(cx, cy-64, 'COMBO x'+run.combo, { scale:run.combo >= 10 ? 4 : 3, col:run.combo >= 20 ? '#ff8ad0' : run.combo >= 10 ? '#ffb347' : '#ffe08a', ttl:1.1 });
   if ([5,10,20,30,50].includes(run.combo)) { sfx.combo(Math.min(4, run.combo/10|0)); shake = Math.max(shake, 6); ps.confetti(hero.x, hero.y-60, 18); }
   if (c.heart) { run.heartUsed = true; const old = run.lives; run.lives = Math.min(3, run.lives+1); if (run.lives > old) { sfx.heart(); ps.text(cx, cy-90, '$ +1', { scale:4, col:'#ff6b81' }); } }
   if (run.coinRain > 0 && !burn) { run.coinRain--; coins *= 2; ps.text(cx, cy - 120, '×2 小判', { scale:3, col:'#ffd24a', ttl:1 }); }
+  if (dbl) ps.text(cx, cy - 92, '★ ×2', { scale:3, col:'#fff7a8', ttl:1 });
+  if (run.tsubame > 0 && !burn) { run.tsubame--; after(0.05, () => { if (run) { run.ki = Math.min(1, (run.ki||0) + 0.25); updateKi(); } }); ps.text(hero.x, hero.y - 130, 'つばめ +25%', { scale:3, col:'#9fe4ff', ttl:1 }); }
   payCoins(coins, cx, cy);
   feedback(`✓ ${run.mode === 'meaning' ? escHTML(c.v.meaning) : L.displayAnswerHTML(c.v, c.field)}`, 'good');
   const done = run.correctLevel >= NEED;
@@ -1050,7 +1097,7 @@ function correct(c, romaji, burn, viaSp){
     if (boss) { sfx.boss(); shake = Math.max(shake, 7); ps.burst(boss.x-10, boss.y-60, 12, { cols:['#ffd24a','#ffffff'], shape:'star' }); boss.set('hurt', { next:'ready' }); boss.x = Math.min(LW-90, boss.x + 26); }
     if (done) { bossLvl() && !run.arcade ? finish(true) : levelClear(); }
   };
-  if (spOn) startSpecial(hero.x, tgt, landed); else if (flair) startSpecial(hero.x, tgt, landed, flair); else if (!burn && hero.sprite.charId === 'ninja') startSpecial(hero.x, tgt, landed, run.combo % 2 ? 'roll' : 'kick'); else hero.dashTo(tgt, landed);
+  if (spOn) startSpecial(hero.x, tgt, landed); else if (flair) startSpecial(hero.x, tgt, landed, flair); else if (!burn && hero.sprite.charId === 'ninja') startSpecial(hero.x, tgt, landed, run.combo % 2 ? 'roll' : 'kick'); else if (!burn && hero.sprite.charId === 'hayate') startSpecial(hero.x, tgt, landed, 'blink'); else hero.dashTo(tgt, landed);
   if (!burn) { onCorrectExtras(c, first, tier, cx, cy); gainXp(first ? 3 : 1); }
   updateHUD();
   const r0 = run, g0 = run.gen; if (!done) after(spOn ? specialDur(sd)*0.8 : 0.33, () => { if (mode === 'playing' && run === r0 && run.gen === g0 && !run.cur && !run.pendingMiss && !run.paused) spawnPrompt(); });
@@ -1060,7 +1107,7 @@ function payCoins(n, x, y){ if (!n) return; run.coins += n; run.levelCoins += n;
 function sliceCard(e){ const a = e, b = e.cloneNode(true); a.classList.add('cut','cut-a'); b.classList.add('cut','cut-b'); b.style.transform = a.style.transform; a.style.setProperty('--y', a.style.transform); promptLayer.appendChild(b); const y = a.style.transform; [a,b].forEach(n => { n.style.setProperty('--ty', y.replace('translateY(','').replace(')','')); after(0.52, () => n.remove()); }); }
 function miss(c){
   if (run.pendingMiss) return; run.pendingMiss = true; run.cur = null; run.cur2 = null; promptLayer.innerHTML = ''; if (c.heart) run.heartUsed = true;
-  if (run.wards > 0) { run.wards--; JV.toast(`まもりふだ！ The ward took that miss.${run.wards ? ' One more left.' : ''}`); } else if (run.omamori) { run.omamori = 0; JV.toast('おまもり！ Your charm absorbed that miss.'); } else if (!run.guardUsed && run.diff !== 'extreme' && PR.hasTrait('guard')) { run.guardUsed = true; JV.toast('ねばり！ Second Wind — that miss cost no heart.'); } else run.lives = Math.max(0, run.lives - (run.diff === 'easy' ? 0.5 : 1)); run.misses++; run.combo = 0; run.levelClean = false; spLose(); PR.bump('misses'); PR.recordMiss(c.v, c.field);
+  if (T < (run.veilUntil||0)) { JV.toast('かすみがくれ！ The mist hid that miss — no heart lost.'); } else if (run.wards > 0) { run.wards--; JV.toast(`まもりふだ！ The ward took that miss.${run.wards ? ' One more left.' : ''}`); } else if (run.omamori) { run.omamori = 0; JV.toast('おまもり！ Your charm absorbed that miss.'); } else if (!run.guardUsed && run.diff !== 'extreme' && PR.hasTrait('guard')) { run.guardUsed = true; JV.toast('ねばり！ Second Wind — that miss cost no heart.'); } else run.lives = Math.max(0, run.lives - (run.diff === 'easy' ? 0.5 : 1)); run.misses++; run.combo = 0; run.levelClean = false; spLose(); PR.bump('misses'); PR.recordMiss(c.v, c.field);
   if (SP) endSpecial(); sfx.miss(); shake = 9; hero.rest = 'sad'; hero.set('hurt', { next:'sad' }); ps.dust(c.x + c.w/2, LH-20, 10, '#d9cdb6'); updateHUD(); setDeck(false);
   const mf = $('#missFlash');
   mf.innerHTML = `<div class="mf-label">${run.mode === 'meaning' ? '日本語 → English' : 'English → 日本語'}</div><div class="mf-jp jp">${jpHTML(c.v, c.field)}</div><div class="mf-en">${escHTML(c.v.meaning)}</div><div class="mf-form">${escHTML(formChip(c.field)[0])}</div>`;
@@ -1223,7 +1270,11 @@ const ABIL = G.ABILITIES = {
   oikaze:   { jp:'おいかぜ', en:'Tailwind', desc:'Blows every word back to where it started, fresh and full of points.', stat:['arcadeBest', 5], needText:'reach Arcade wave 5' },
   mamori:   { jp:'まもりふだ', en:'Warding Charm', desc:'Your next two misses cost no hearts.', stat:['wins', 1], needText:'finish a journey' },
   koban:    { jp:'こばんのあめ', en:'Coin Rain', desc:'Your next 6 answers pay double 小判.', stat:['correct', 500], needText:'answer 500 words correctly' },
-  mikiwame: { jp:'みきわめ', en:'Insight', desc:'Shows the first letter of every answer for 8 seconds.', stat:['bestCombo', 25], needText:'reach a 25-answer combo' }
+  mikiwame: { jp:'みきわめ', en:'Insight', desc:'Shows the first letter of every answer for 8 seconds.', stat:['bestCombo', 25], needText:'reach a 25-answer combo' },
+  /* 2.0: three more, each opened by a milestone */
+  kasumi:   { jp:'かすみがくれ', en:'Mist Veil', desc:'A mist rolls in for 8 seconds: words fall at half speed and a miss costs no heart.', stat:['flawlessLevels', 5], needText:'clear 5 levels without a mistake' },
+  tsubame:  { jp:'つばめがえし', en:'Swallow Return', desc:'Your next 5 answers each give back a quarter of the gauge — chain it again and again.', stat:['bossWins', 6], needText:'defeat 6 bosses' },
+  hoshifuri:{ jp:'ほしふり', en:'Starfall', desc:'A rain of stars knocks every word halfway back up, and your next 3 answers score double.', stat:['kanaAnswers', 300], needText:'answer 300 words in kana or kanji' }
 };
 const abilOpen = id => { const a = ABIL[id]; return a.weapon ? PR.equipped('hand') === a.weapon : a.stat ? PR.stat(a.stat[0]) >= a.stat[1] : (!a.need || PR.catMastered(a.need)); };
 /* Insight: the first letter of the answer, shown on the card */
@@ -1246,6 +1297,11 @@ function fireAbility(){
     for (let i = 0; i < 40; i++) ps.add({ x:-10, y:40 + Math.random()*(LH - 140), vx:520 + Math.random()*300, vy:-60 - Math.random()*80, ttl:1.1, col:rand(['#ffffff','#dff6ff','#bff0c8']), alpha:0.8, size:rand([1,2]) }); }
   else if (id === 'mamori') { run.wards = 2; for (let i = 0; i < 18; i++) ps.add({ x:hero.x + (Math.random() - 0.5)*90, y:hero.y - 40 - Math.random()*90, vy:-30, ttl:1.1, col:rand(['#ffffff','#ff6b81','#ffe08a']), shape:'star', size:1 }); }
   else if (id === 'koban') { run.coinRain = 6; for (let i = 0; i < 30; i++) ps.add({ x:Math.random()*LW, y:-10 - Math.random()*80, vy:160 + Math.random()*120, g:200, ttl:1.6, col:'#ffd24a', shape:'coin', size:2 }); sfx.coin(); }
+  else if (id === 'kasumi') { run.slowUntil = Math.max(run.slowUntil||0, T + 8); run.veilUntil = T + 8; addBig('smoke', { x:hero.x, y:floorY - 40, ttl:1.4, r:150, cols:['#ffffff','#e6eef6','#c8d4e4'] });
+    for (let i = 0; i < 46; i++) ps.add({ x:Math.random()*LW, y:LH*0.2 + Math.random()*LH*0.6, vx:30 + Math.random()*40, wob:20, wobF:1, ph:Math.random()*6, ttl:2.4 + Math.random()*2, col:rand(['#ffffff','#e6eef6']), size:rand([2,3,4]), alpha:0.35, fadeIn:0.4 }); }
+  else if (id === 'tsubame') { run.tsubame = 5; for (let i = 0; i < 6; i++) { const y = 80 + i*50; ps.slash(LW*0.5, y, LW*0.9, (i%2 ? 1 : -1)*30, rand(['#ffffff','#bfe9ff','#9fe4ff'])); } sfx.whoosh(); }
+  else if (id === 'hoshifuri') { run.dblPts = 3; sfx.whoosh(); [run.cur, run.cur2].forEach(q => { if (!q) return; q.age *= 0.45; if (q.belt) q.x = q.x + (LW - q.w*0.55 - q.x)*0.5; else q.y = Math.max(6, q.y*0.45); });
+    for (let i = 0; i < 34; i++) { const x = Math.random()*LW; ps.add({ x, y:-20 - Math.random()*200, vx:-90, vy:380 + Math.random()*160, ttl:1.2, col:rand(['#fff7a8','#ffffff','#ffd24a']), shape:'star', size:rand([1,2]), delay:Math.random()*0.5 }); } }
   else if (id === 'mikiwame') { run.hintUntil = T + 8; [run.cur, run.cur2].forEach(addHint); ps.ring(hero.x, hero.y - 70, '#9fe4ff', 160); }
   else if (id === 'issen') { flash(); [run.cur, run.cur2].forEach(q => { if (q) strike(q.x + q.w/2, q.y + 30); }); for (let i=0;i<10;i++) ps.add({ x:Math.random()*LW, y:Math.random()*LH*0.6, ttl:0.25, col:'#fff7a8', shape:'bolt', fade:false, delay:i*0.03 });
     const second = run.cur2; if (second) correct(second, false); if (run.cur && run.correctLevel < NEED && mode === 'playing') correct(run.cur, false); }
@@ -1540,6 +1596,11 @@ G.init = () => {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#gameCard').classList.contains('theatre')) $('#btnTheatre').click(); else if (mode === 'playing' || mode === 'paused') pause(); } });
   initTitlePlay();
   initExtras();
+  /* one click mutes or unmutes the music, from any menu, the shop or the title screen */
+  const mt = el('button', { id:'musicToggle', class:'music-toggle', type:'button' }); $('#gameCard').appendChild(mt);
+  const syncMt = () => { const on = !!PR.settings().musicOn; mt.textContent = on ? '♪' : '🔇'; mt.classList.toggle('off', !on); mt.title = on ? 'Music on — click to mute' : 'Music off — click to play'; mt.setAttribute('aria-label', mt.title); };
+  mt.onclick = () => { const on = !PR.settings().musicOn; PR.setSetting('musicOn', on); if (on) AU.start(); AU.refresh(); syncMt(); };
+  JV.bus.on('settings:changed', e => { if (!e || e.key === 'musicOn') syncMt(); }); syncMt();
   /* a tap of Shift on its own (not Shift+letter for capitals) uses the saved streak special */
   let shiftAlone = false;
   document.addEventListener('keydown', e => { if (e.key === 'Shift') { if (!e.repeat) shiftAlone = true; } else shiftAlone = false; }, true);

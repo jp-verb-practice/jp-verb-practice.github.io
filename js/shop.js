@@ -18,7 +18,7 @@ const SAY = {
   records:[['よくがんばったね。','You have worked hard.'],['つぎのもくひょうは？','What is the next goal?']],
   garden:[['おおきくなあれ！','Grow big and strong!'],['いいてんきだね。','Lovely weather today.'],['やさいをそだてよう！','Time to grow some vegetables!']]
 };
-const HIDE_IN_SHOP = ['char','fx','pet','mount'];
+const HIDE_IN_SHOP = ['char','pet'];   /* auras and mounts have shelves too (2.0) */
 let page = 0;
 let root, cv, cx, tab = 'shop', cat = 'char', sel = null, armed = null, ownedOnly = false, raf = 0, T = 0, last = 0;
 let hero, heroState = 'idle', heroT0 = 0, merchant, merchState = 'idle', merchT0 = 0, sayTimer = 0;
@@ -43,7 +43,7 @@ function thumb(e){
   let c = thumbs.get(key); if (c) return c;
   c = document.createElement('canvas'); c.width = 64; c.height = 64; c.className = 'thumb pixel';
   const g = c.getContext('2d');
-  if (e.kind === 'item' && e.def.slot === 'fx') { g.fillStyle = '#fff'; g.font = '36px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(FX_ICON[e.id] || '✦', 32, 34); }
+  if (e.kind === 'item' && e.def.slot === 'fx') { g.fillStyle = '#2a2236'; g.beginPath(); g.arc(32, 33, 27, 0, 7); g.fill(); g.fillStyle = '#ffe08a'; g.font = '32px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(FX_ICON[e.id] || e.def.icon || '✦', 32, 35); }   /* a dark disc so the glyph shows on light cards */
   else { const base = e.kind === 'char' ? e.id : (IT.compatible(e.def, curChar()) ? PR.char() : 'samurai_ai'), lo = e.kind === 'char' ? PR.loadout(e.id) : { [e.def.slot]: e.id };
     const sp = new R.Sprite(base, lo), P = AN.pose('idle', 0.2, 1.37, 0, sp.def.move); P.by = 0; P.eyes = 'open'; if (e.kind === 'item' && e.def.slot === 'hand') { P.item = 0.5; P.aR = 0.5; }
     const img = sp.draw(P), mt = sp.mount(P), focus = e.kind === 'item' ? ({ head:[16,8], hand:[26,24], back:[10,20], top:[16,30], legs:[16,34], mount:[4,14] })[e.def.slot] : [16, 28];
@@ -177,7 +177,7 @@ function cmpTags(xb, xa, show, px){
 function drawArrow(x, y, t){ for (let i=0;i<3;i++) { const on = Math.floor(t*4) % 3 === i; cx.fillStyle = on ? '#fff3a8' : 'rgba(233,196,106,.75)'; const ax = Math.round(x + (i-1)*7); for (let j=0;j<4;j++) { cx.fillRect(ax + j, y - 3 + j, 2, 1); cx.fillRect(ax + j, y + 3 - j, 2, 1); } } }
 /* ---------- things that make buying feel like an occasion ---------- */
 function goalHTML(){
-  const left = IT.list.filter(i => i.shop && !PR.ownsItem(i.id)), coins = PR.coins(), can = left.filter(i => IT.priceOf(i) <= coins), next = left.filter(i => IT.priceOf(i) > coins).sort((a,b) => IT.priceOf(a) - IT.priceOf(b))[0], st = (PR.S.stamps||0) % 5;
+  const left = IT.list.filter(i => i.shop && !PR.ownsItem(i.id) && PR.reqOK(i)), coins = PR.coins(), can = left.filter(i => IT.priceOf(i) <= coins), next = left.filter(i => IT.priceOf(i) > coins).sort((a,b) => IT.priceOf(a) - IT.priceOf(b))[0], st = (PR.S.stamps||0) % 5;
   const stamps = `<span class="stamps" title="Stamp card: every fifth purchase earns a free gift">${[0,1,2,3,4].map(i => `<i class="${i < st ? 'on' : ''}">${i === 4 ? '🎁' : '印'}</i>`).join('')}</span>`;
   const msg = !left.length ? 'ぜんぶ かいました！ You have bought everything on the shelves.' : can.length ? `✨ <b>${can.length}</b> ${can.length === 1 ? 'thing is' : 'things are'} within reach right now.` : `つぎは <b>${escHTML(next.name.jp)}</b> · あと ${fmt(IT.priceOf(next) - coins)} 小判`;
   return `<div class="goal-text"><span>${msg}</span>${next && !can.length ? `<div class="bar"><i style="width:${Math.round(coins/IT.priceOf(next)*100)}%"></i></div>` : ''}</div>${stamps}`;
@@ -228,18 +228,18 @@ function frame(now){
 /* ---------------- UI ---------------- */
 function priceHTML(e){ const d = e.def;
   if (PR.owns(e.kind, e.id)) { const on = e.kind === 'char' ? PR.char() === e.id : PR.equipped(d.slot) === e.id; return on ? '<span class="tag on">つかってる</span>' : '<span class="tag own">✓</span>'; }
-  if (e.kind === 'item' && !PR.rankOK(d)) return `<span class="tag lock">🔒 ランク${PR.rankNeed(d)}</span>`;
+  if (e.kind === 'item' && !PR.reqOK(d)) return `<span class="tag lock" title="${escHTML(d.req.text)}">🔒 ${fmt(d.price)}</span>`;
   const p = e.kind === 'item' ? IT.priceOf(d) : d.price;
   return d.price ? `<span class="price ${PR.coins() >= p ? '' : 'short'}">${p < d.price ? `<s>${fmt(d.price)}</s> ` : ''}<i class="koban"></i>${fmt(p)}</span>` : '<span class="tag">—</span>'; }
 function renderGrid(){
   const grid = $('.cat-grid', root); if (!grid) return; if (cat === 'pet') return petGrid(grid); const list = entries(); grid.innerHTML = '';
   if (cat !== 'char' && tab === 'wardrobe') { const none = el('button', { class:'item-card none' + (sel && sel.kind === 'none' ? ' sel' : ''), type:'button' }, `<span class="none-x">✕</span><span class="nm">きほん<small>Default</small></span>`); none.onclick = () => { PR.equip(cat, null); sfx.unequip(); sel = null; refreshHero(); render(); }; grid.appendChild(none); }
   if (!list.length && tab === 'wardrobe') grid.appendChild(el('p', { class:'hint empty' }, 'Nothing here yet. Adventure to discover!'));
-  const fl = $('#foundLine', root); if (fl) fl.innerHTML = tab === 'wardrobe' ? `みつけた <b>${list.filter(e => !e.hidden).length}</b> / ${list.length} · found so far. ？？ are won at the end of a journey or found on the road.` : 'The shop keeps five simple things on each shelf. Everything else is won at the end of a journey or found on the road.';
+  const fl = $('#foundLine', root); if (fl) fl.innerHTML = tab === 'wardrobe' ? `みつけた <b>${list.filter(e => !e.hidden).length}</b> / ${list.length} · found so far. ？？ are won at the end of a journey or found on the road.` : '🔒 pieces open up as you make progress — tap one to see what it needs. Everything else is won at the end of a journey or found on the road.';
   const sg = $('#shopGoal', root); if (sg) sg.innerHTML = goalHTML();
   list.forEach(e => { const d = e.def, owned = PR.owns(e.kind, e.id), ok = e.kind === 'char' || IT.compatible(d, curChar()), shopCard = tab === 'shop';
     if (e.hidden) { grid.appendChild(el('div', { class:'item-card locked', title:'Not found yet' }, `<span class="thumb ph">？</span><span class="nm">？？<small>Not found yet</small></span>${stars(1).replace('class="stars', 'class="stars ph')}<span class="foot"><span class="tag">—</span></span>`)); return; }
-    const b = el('button', { class:`item-card r${shopCard ? 1 : d.rarity}${owned?' owned':''}${shopCard && !owned && PR.coins() >= IT.priceOf(d) ? ' can' : ''}${shopCard && !owned && IT.special() === d ? ' special' : ''}${sel && sel.id === e.id && sel.kind === e.kind ? ' sel':''}${ok?'':' nofit'}`, type:'button', title:d.name.en });
+    const b = el('button', { class:`item-card r${shopCard ? 1 : d.rarity}${owned?' owned':''}${shopCard && !owned && PR.reqOK(d) && PR.coins() >= IT.priceOf(d) ? ' can' : ''}${shopCard && !owned && !PR.reqOK(d) ? ' reqlock' : ''}${shopCard && !owned && IT.special() === d ? ' special' : ''}${sel && sel.id === e.id && sel.kind === e.kind ? ' sel':''}${ok?'':' nofit'}`, type:'button', title:d.name.en });
     b.appendChild(thumb(e)); if (e.kind === 'char' && owned) b.insertAdjacentHTML('beforeend', `<i class="lv-badge">Lv ${PR.charLevel(e.id)}</i>`);
     b.insertAdjacentHTML('beforeend', `<span class="nm">${escHTML(d.name.jp)}<small>${escHTML(d.name.short || d.name.en)}</small></span>${shopCard ? '' : stars(d.rarity)}<span class="foot">${priceHTML(e)}</span>`);
     b.onclick = () => select(e); b.onmouseenter = () => sfx.hover(); grid.appendChild(b); });
@@ -277,7 +277,7 @@ function petDetail(box){
 function select(e){
   sel = { kind:e.kind, id:e.id }; armed = null; refreshHero(); const d = e.def; if (cmpOn) ps.burst(LX, LY - 44, 14, { cols:['#ffffff','#fff3a8','#ffd24a'], s0:40, s1:150, ttl:0.6, shape:'star' });
   if (e.kind === 'item' && d.slot === 'hand') setHero('slash'); else setHero(e.kind === 'char' ? 'appear' : 'wave');
-  if (tab === 'shop' && !PR.owns(e.kind, e.id)) { const can = PR.coins() >= IT.priceOf(d); say(can ? 'look' : 'poor'); if (can && !KP.job) keeperReact('wave'); }
+  if (tab === 'shop' && !PR.owns(e.kind, e.id)) { const can = PR.reqOK(d) && PR.coins() >= IT.priceOf(d); say(can ? 'look' : 'poor'); if (can && !KP.job) keeperReact('wave'); }
   sfx.equip(); renderGrid(); renderDetail();
 }
 function renderDetail(){
@@ -288,7 +288,7 @@ function renderDetail(){
   let actions = '';
   if (owned) actions = kind === 'char' ? (inUse ? `<span class="tag on big">${bi('つかってるよ','In use')}</span>` : `<button class="btn gold big" data-act="use">${bi('えらぶ','Choose')}</button>`)
       : !fit ? '' : inUse ? `<button class="btn secondary big" data-act="off">${bi('はずす','Take off')}</button>` : `<button class="btn gold big" data-act="use">${bi('つける','Wear')}</button>`;
-  else if (kind === 'item' && !PR.rankOK(d)) actions = `<div class="feat"><span>🔒 Needs shop rank ${PR.rankNeed(d)}: ${PR.RANK_TEXT[PR.rankNeed(d)].toLowerCase()}.</span><small>Price when unlocked: ${fmt(d.price)} 小判. It can also drop as victory loot.</small></div>`;
+  else if (kind === 'item' && !PR.reqOK(d)) { const q = PR.reqProgress(d); actions = `<div class="feat req"><span>🔒 ${bi('まだ かえません','Locked')} — ${escHTML(d.req.text)}</span><div class="bar"><i style="width:${Math.round(q.have/q.need*100)}%"></i></div><small>${fmt(q.have)} / ${fmt(q.need)} · then ${fmt(IT.priceOf(d))} 小判</small></div>`; }
   else if (d.price) { const pr = kind === 'item' ? IT.priceOf(d) : d.price, short = pr - PR.coins();
     actions = short > 0 ? `<button class="btn big" disabled><i class="koban"></i>${fmt(pr)}</button><span class="hint need">あと <b>${fmt(short)}</b> 小判 · ${fmt(short)} more to go</span>`
       : armed === sel.id ? `<button class="btn gold big confirm" data-act="buy"><i class="koban"></i>${fmt(pr)} ${bi('かう！','Confirm')}</button><button class="btn secondary" data-act="cancel">やめる</button>`
@@ -303,7 +303,8 @@ function renderDetail(){
   $$('[data-act]', box).forEach(b => b.onclick = () => act(b.dataset.act)); glowWire(box);
 }
 function glowWire(box){ $$('[data-glow]', box).forEach(b => b.onclick = () => { PR.setGlow(b.dataset.glow, b.dataset.cid); sfx.equip(); refreshHero(); setHero('cheer'); renderDetail(); }); }
-function nextFriend(){ const nx = PR.nextChar(), have = PR.charsOwned(), all = CH.list.length; return `<div class="feat"><span>キャラクター ${have} / ${all} · ${nx ? 'Beat Level 10 to unlock your next character: <b>'+stars(nx.rarity)+' ？？？</b>' : 'Every character has joined you!'}</span><div class="bar"><i style="width:${Math.round(have/all*100)}%"></i></div><small>Each victory also drops one weapon and one other piece of gear.</small></div>`; }
+function rumor(){ const h = CH.byId.hayate; if (!h || PR.ownsChar('hayate')) return ''; const q = PR.featProgress(h); return `<div class="feat"><span>🌑 うわさ · A rumor: a legendary shadow ninja joins whoever defeats ${q.need} bosses.</span><div class="bar"><i style="width:${Math.round(q.have/q.need*100)}%"></i></div><small>${q.have} / ${q.need} bosses</small></div>`; }
+function nextFriend(){ const nx = PR.nextChar(), have = PR.charsOwned(), all = CH.list.length; return rumor() + `<div class="feat"><span>キャラクター ${have} / ${all} · ${nx ? 'Beat Level 10 to unlock your next character: <b>'+stars(nx.rarity)+' ？？？</b>' : 'Every character has joined you!'}</span><div class="bar"><i style="width:${Math.round(have/all*100)}%"></i></div><small>Each victory also drops one weapon and one other piece of gear.</small></div>`; }
 function act(a){
   const d = defOf(sel); if (!d) return;
   if (a === 'arm') { armed = sel.id; renderDetail(); return; }

@@ -436,6 +436,28 @@ CH.add({ id:'ninja', name:{ jp:'にんじゃ', en:'Ninja' }, rarity:4, price:350
   blurb:'Appears without a sound, answers without a pause, vanishes before you can say ありがとう.', draw:ninjaDraw });
 
 /* ---------------- ★★★★★ LEGENDARY ---------------- */
+/* Hayate (疾風, "gale"): the legendary shadow blade. Never sold and never handed out for a victory —
+   joins whoever has beaten ten bosses. A blur on the road, a crescent cut at every stop, stars and kunai at every word. */
+function hayateDraw(g, P, L){
+  const N = ramp(['#3e3858','#252038','#161226','#0a0814']), Sv = ramp(['#ffffff','#dfe3ee','#a2aabf','#5e667c']), Rd = ramp(['#ff7a7a','#d8303a','#9a1a26','#560c16']), t = P.t;
+  R.hero(g, P, L, { accent:'#d8303a', mon:false,
+    outfit:{ body:N, collar:'#dfe3ee', belt:'#d8303a', knot:'#d8303a', sleeve:N, under:'#161226' }, legwear:{ leg:N, shoe:{ style:'tabi', ramp:'#3e3858' } },
+    behind(gg, PP, A){ const x = A.back.x, y = A.back.y;   /* a ninjatō slung across the back, hilt over the shoulder */
+      gg.part(() => { gg.line(x-7, y+15, x+6, y-4, hex('#120e1c'), 3); gg.line(x-6, y+14, x+5, y-3, hex('#3a3448'));
+        gg.hl(x+4, y-3, 4, Sv.b); gg.line(x+7, y-5, x+11, y-11, Rd.b, 2); gg.p(x+9, y-8, Rd.d); gg.p(x+12, y-12, Sv.b); }); },
+    head(gg, hx, hy, PP){ const fl = Math.round(sin(PP.t*10)), fl2 = Math.round(sin(PP.t*10 + 1.4));
+      gg.part(() => { gg.line(hx-7, hy-4, hx-15, hy-3+fl, Rd.b, 2); gg.line(hx-7, hy-3, hx-14, hy+2+fl2, Rd.d, 2); gg.p(hx-16, hy-3+fl, Rd.l); });   /* hood ties streaming */
+      gg.part(() => { gg.ovalS(hx-8, hy-8, 16, 16, N); gg.rrect(hx-6, hy-2, 12, 5, 2, C.skin.b); gg.hl(hx-5, hy+2, 10, C.skin.d);
+        gg.rect(hx-7, hy+3, 14, 4, N.d); gg.hl(hx-6, hy+3, 12, Sv.d); gg.p(hx-3, hy+5, N.k); gg.p(hx+2, hy+5, N.k);   /* the half-mask */
+        gg.rect(hx-8, hy-5, 16, 2, Rd.b); gg.rect(hx-4, hy-8, 8, 4, Sv.b); gg.hl(hx-4, hy-8, 8, Sv.l); gg.hl(hx-4, hy-5, 8, Sv.d); gg.p(hx-1, hy-7, Rd.b); gg.p(hx, hy-7, Rd.b); gg.p(hx-1, hy-6, Rd.d); });
+      R.face(gg, PP, hx, hy+1, { gap:6, eye:'dot', shine:true, mouth:'none', blush:false });
+      if (((t*0.7) % 4) < 0.12) { gg.p(hx-4, hy, hex('#fff7a8')); gg.p(hx+3, hy, hex('#fff7a8')); }   /* now and then the eyes catch the light */
+    } });
+}
+CH.add({ id:'hayate', name:{ jp:'はやて', read:'はやて', en:'Hayate the Shadow Blade', short:'Hayate' }, rarity:5, featOnly:true, move:'blur',
+  unlock:U('bossWins', 10, 'Defeat 10 bosses — journey finales and Arcade bosses both count'),
+  blurb:'A gale with a sword. By the time you hear the scabbard click, the word has already been cut in two — and three stars are on their way to the next one.', draw:hayateDraw });
+
 CH.add({ id:'niji', group:'samurai', name:{ jp:'にじの侍', read:'にじのさむらい', en:'Rainbow Samurai', short:'Niji' }, rarity:5, price:6000, legacy:'rainbow',
   unlock:U('wins', 1, 'Finish the whole adventure on any difficulty'), pal:{ a:'#ff6a6a', b:'#ffffff', accent:'#ffd86a' }, rainbow:true, aura:'sparkle',
   blurb:'Said to appear only after the rain of a hard-won journey. The armor shimmers with every color of every verb.', draw:samuraiDraw });

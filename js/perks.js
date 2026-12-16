@@ -63,7 +63,7 @@ const PERKS = {
 };
 IT.PERKS = PERKS;
 /* today's special: one shelf item is 25% off, a different one each day */
-IT.special = () => { const all = Object.keys(SHOP).reduce((a, s) => a.concat(SHOP[s]), []), d = new Date(), n = d.getFullYear()*372 + d.getMonth()*31 + d.getDate(); return IT.byId[all[(n*7 + 3) % all.length]] || null; };
+IT.special = () => { const all = Object.keys(SHOP).reduce((a, s) => a.concat(SHOP[s]), []).filter(id => IT.byId[id] && !IT.byId[id].req), d = new Date(), n = d.getFullYear()*372 + d.getMonth()*31 + d.getDate(); return IT.byId[all[(n*7 + 3) % all.length]] || null; };
 IT.priceOf = it => it && it.shop && IT.special() === it ? Math.max(10, Math.round(it.price*0.75/10)*10) : (it ? it.price : 0);
 IT.perkOf = it => { if (!it || it.slot !== 'hand' || it.rarity < 2) return null; return PERKS[it.id] || T('れんげき', 'Flurry', it.rarity - 1, 'spark'); };
 IT.perkText = it => { const p = IT.perkOf(it); if (!p) return '';

@@ -74,7 +74,7 @@ PR.ownedCount = () => JV.items.list.filter(i => !i.free && S.items[i.id]).length
 PR.totalCount = () => JV.items.list.filter(i => !i.free && ((!i.secret && !i.dropOnly) || S.items[i.id])).length;
 PR.charsOwned = () => JV.characters.list.filter(c => PR.ownsChar(c.id)).length;
 /* friends join in a fixed order, one per victory */
-PR.charOrder = () => JV.characters.list.filter(c => !c.arcadeOnly).map((c,i) => [c,i]).sort((a,b) => ((b[0].free?1:0)-(a[0].free?1:0)) || (a[0].rarity-b[0].rarity) || ((a[0].price||0)-(b[0].price||0)) || (a[1]-b[1])).map(x => x[0]);
+PR.charOrder = () => JV.characters.list.filter(c => !c.arcadeOnly && !c.featOnly).map((c,i) => [c,i]).sort((a,b) => ((b[0].free?1:0)-(a[0].free?1:0)) || (a[0].rarity-b[0].rarity) || ((a[0].price||0)-(b[0].price||0)) || (a[1]-b[1])).map(x => x[0]);
 PR.nextChar = () => PR.charOrder().find(c => !PR.ownsChar(c.id)) || null;
 PR.unlockNextChar = quiet => { const c = PR.nextChar(); if (!c) return null; S.chars[c.id] = 1; if (!quiet) { PR.save(); JV.bus.emit('collection:changed', { kind:'char', id:c.id, how:'won' }); } return c; };
 /* Victory loot. Cascading roll: legendary first, then epic, rare, uncommon; common if nothing else hits.
@@ -99,12 +99,16 @@ PR.RANK_TEXT = [null, '', 'Win the adventure once', 'Win twice, at least once on
 PR.shopRank = () => { const s = S.stats; return s.wins >= 7 && s.winsExtreme >= 1 ? 5 : s.wins >= 4 && s.winsHardPlus >= 1 ? 4 : s.wins >= 2 && s.winsNormalPlus >= 1 ? 3 : s.wins >= 1 ? 2 : 1; };
 PR.rankNeed = it => it.rank != null ? it.rank : it.slot === 'mount' ? Math.max(4, it.rarity) : it.rarity;
 PR.rankOK = it => true;   /* the shop no longer has ranks: it sells a few simple things, the rest is found */
+/* progress-locked shop pieces: it.req = { key, n, text } — for sale only once PR.stat(key) reaches n */
+PR.reqOK = it => !it || !it.req || PR.stat(it.req.key) >= it.req.n;
+PR.reqProgress = it => it && it.req ? { have: Math.min(PR.stat(it.req.key), it.req.n), need: it.req.n, done: PR.reqOK(it) } : null;
 PR.buy = (kind, id) => {
   if (kind === 'char') return { ok:false, reason:'notforsale' };
   if (kind === 'item' && JV.items.byId[id] && !JV.items.byId[id].shop) return { ok:false, reason:'notforsale' };
   const def = (kind==='char' ? JV.characters : JV.items).byId[id];
   if (!def || PR.owns(kind, id)) return { ok:false, reason:'owned' };
   if (!def.price) return { ok:false, reason:'notforsale' };
+  if (kind === 'item' && !PR.reqOK(def)) return { ok:false, reason:'locked' };
   const price = kind === 'item' ? JV.items.priceOf(def) : def.price;   /* today's special is cheaper */
   if (S.coins < price) return { ok:false, reason:'coins', short:price - S.coins };
   S.coins -= price; S.stats.purchases++; S.stats.spent += price; S.stamps = (S.stamps||0) + 1; PR.grant(kind, id, 'bought');
@@ -175,7 +179,7 @@ PR.bump = (key, n=1) => { S.stats[key] = (S.stats[key]||0) + n; PR.save(); };
 PR.max = (key, v) => { if (v > (S.stats[key]||0)) { S.stats[key] = v; PR.save(); return true; } return false; };
 PR.featProgress = def => def.unlock ? { have: Math.min(PR.stat(def.unlock.key), def.unlock.n), need: def.unlock.n, done: PR.stat(def.unlock.key) >= def.unlock.n } : null;
 /* characters earned by feats are granted automatically */
-PR.checkFeats = () => [];
+PR.checkFeats = () => JV.characters.list.filter(c => c.featOnly && c.unlock && !PR.ownsChar(c.id) && PR.stat(c.unlock.key) >= c.unlock.n).map(c => { S.chars[c.id] = 1; return c; });   /* Hayate and any other friend who joins by a feat */
 
 const A = (id, jp, en, desc, reward, key, n, gift) => ({ id, jp, en, desc, reward, key, n, gift });
 PR.ACHIEVEMENTS = [

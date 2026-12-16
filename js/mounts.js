@@ -171,4 +171,6 @@ M('chochinkikyu', 4, 0, 'ちょうちんききゅう', 'Lantern Balloon', 'A fes
 }, Object.assign({ float:true, aura:'glow' }, drop));
 /* mounts are never sold: each victory has a 12.5% chance of one turning up as a surprise */
 IT.MOUNT_DROPS = IT.list.filter(i => i.slot === 'mount'); IT.MOUNT_DROPS.forEach(i => { i.dropOnly = true; delete i.price; });
+/* drawing helpers for mounts defined in later files (items6.js) */
+IT._mh = { quad, eye, M };
 })();
