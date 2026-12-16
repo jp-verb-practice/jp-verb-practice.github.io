@@ -102,6 +102,15 @@ const X = AU.sfx = {
   furin(){ if (!ok('furin', 0.5)) return; const f = JV.rand([1760, 1975.5, 2349.3, 2637]); tone(f, 0, 1.6, { type:'sine', vol:0.05 }); tone(f*2.76, 0, 0.9, { type:'sine', vol:0.018 }); tone(f, 0.22, 1.2, { type:'sine', vol:0.025 }); },
   boss(){ if (!ok('boss', 0.3)) return; taiko(0, 0.6, 70); noise(0, 0.15, { vol:0.2, f0:3000, f1:600, q:2 }); },
   pause(){ if (!ok('pause', 0.1)) return; tone(660, 0, 0.07, { type:'triangle', vol:0.1 }); tone(495, 0.08, 0.1, { type:'triangle', vol:0.1 }); },
+  /* a few softer extras */
+  whoosh(){ if (!ok('whoosh', 0.25)) return; noise(0, 0.35, { vol:0.12, f0:300, f1:2400, q:0.8 }); },
+  waveUp(){ if (!ok('waveUp', 0.8)) return; taiko(0, 0.35, 90); [2,4,5,7].forEach((n,k) => pluck(YO[n], 0.08+k*0.07, 0.16, 0.45)); },
+  speedUp(){ if (!ok('speedUp', 0.8)) return; tone(440, 0, 0.32, { type:'triangle', vol:0.06, slide:2 }); noise(0.02, 0.28, { vol:0.06, f0:800, f1:4000, q:1.2 }); },
+  ready(){ if (!ok('ready', 0.6)) return; tone(YO[7], 0, 0.5, { type:'sine', vol:0.08 }); tone(YO[9], 0.08, 0.6, { type:'sine', vol:0.07 }); tone(YO[10], 0.16, 0.7, { type:'sine', vol:0.05 }); },
+  chestShake(){ if (!ok('chestShake', 0.15)) return; noise(0, 0.08, { vol:0.12, type:'lowpass', f0:700 }); tone(180, 0, 0.06, { type:'square', vol:0.04 }); },
+  chestOpen(){ if (!ok('chestOpen', 0.6)) return; noise(0, 0.18, { vol:0.12, f0:1500, f1:5000, q:1 }); [3,5,7,8,10].forEach((n,k) => tone(YO[n]*2, 0.05+k*0.05, 0.5, { type:'sine', vol:0.07 })); tone(YO[10]*2, 0.32, 1.0, { type:'sine', vol:0.05, vib:3 }); },
+  bossIn(){ if (!ok('bossIn', 1)) return; taiko(0, 0.5, 65); taiko(0.22, 0.5, 65); taiko(0.44, 0.6, 58); },
+  flourish(){ if (!ok('flourish', 0.4)) return; pluck(YO[5], 0, 0.12, 0.3); pluck(YO[8], 0.06, 0.12, 0.35); },
   start(){ if (!ok('start', 0.5)) return; taiko(0, 0.55); pluck(YO[3], 0.1, 0.22); pluck(YO[5], 0.2, 0.22); pluck(YO[7], 0.3, 0.24, 0.9); }
 };
 /* gentle wind-chime ambience while the shop is open */

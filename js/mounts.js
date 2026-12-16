@@ -118,6 +118,57 @@ M('ryu_mount', 5, 0, 'そらのりゅう', 'Sky Dragon', 'A river dragon that ri
   const wv = Math.round(sin(t*4)*1.5); g.line(hx+12, hy+2, hx+18, hy+5+wv, hex('#fff3a8')); g.line(hx+10, hy+4, hx+14, hy+9-wv, hex('#fff3a8')); eye(g, hx+3, hy-4, P);
   g.part(() => { g.ovalS(CX-34, GY-4, 22, 5, ['#ffffff','#f4f8ff','#cfdcf2']); g.ovalS(CX-6, GY-3, 20, 4, ['#ffffff','#f4f8ff','#cfdcf2']); }, false);
 }, Object.assign({ aura:'sparkle', float:true }, drop));
+/* ---------- five more rare drops ---------- */
+const eyeOn = (g, x, y, P, col) => { if (P.eyes === 'blink' || P.eyes === 'happy') g.hl(x, y+1, 2, col); else { g.rect(x, y, 2, 3, col); g.p(x, y, WH); } };
+M('raiba', 5, 0, 'らいば', 'Thunder Steed', 'A black stallion with a mane of gold lightning. The thunder follows one polite step behind.', 15, (g, P) => {
+  const Bk = ramp(['#4a4660','#2c2a3c','#1a1826','#0e0d16']), Gd = ramp(['#fff6b0','#ffd24a','#d89a1c','#8a5a10']), f = Math.floor(P.t*10)%3;
+  quad(g, P, { body:Bk, leg:Bk, hoof:'#ffd24a', saddle:'#ffd24a', belly:'#3a3650',
+    deco(g, bx, top){ g.hl(bx+6, top+3, 20, Gd.d); if (f === 0) { g.p(bx+10, top+6, Gd.l); g.p(bx+18, top+5, Gd.l); } },
+    tail(g, x, y, P){ g.part(() => { const s = Math.round(sin(P.t*5)*2); g.line(x, y, x-5, y+3+s, Gd.b, 3); g.line(x-5, y+3+s, x-9, y+1+s, Gd.l, 2); g.line(x-9, y+1+s, x-10, y+8, Gd.b, 2); }); },
+    head(g, x, y, P){ g.part(() => { g.poly([[x-6,y+6],[x+2,y-10],[x+8,y-9],[x+3,y+7]], Bk.b); g.rim(x-7, y-11, 17, 20, Bk); });
+      g.part(() => { g.rrectS(x+2, y-15, 13, 8, 3, Bk); g.rect(x+12, y-11, 3, 3, hex('#5a5670')); g.poly([[x+3,y-15],[x+4,y-19],[x+6,y-15]], Bk.d); });
+      g.part(() => { for (let i=0;i<5;i++) { g.rect(x-3+i, y-11+i*3, 3, 4, (i+f)%3 === 0 ? Gd.l : Gd.b); if ((i+f)%2) g.p(x-5+i, y-11+i*3, Gd.l); } });
+      eyeOn(g, x+7, y-13, P, Gd.l); g.line(x+11, y-9, x-2, y+1, Gd.b); } });
+  if (f === 0) { g.p(CX-22, GY-30, hex('#fff7a8')); g.p(CX-21, GY-29, hex('#fff7a8')); g.p(CX+24, GY-36, hex('#bff4ff')); g.p(CX+25, GY-35, hex('#bff4ff')); }
+}, Object.assign({ aura:'inazuma' }, drop));
+M('ooshiba', 4, 0, 'おおしば', 'Giant Shiba', 'A very good dog at a very good size. Smiles the whole way and stops for every interesting smell.', 15, (g, P) => {
+  const Or = ramp(['#f6c07a','#e39a4a','#b8702c','#7c4818']), Wt = ramp(['#ffffff','#fff6ea','#e8d8c4']);
+  quad(g, P, { body:Or, len:34, h:13, legH:10, leg:Or, belly:'#fff6ea', hoof:'#fff6ea', saddle:'#3f7fd0',
+    tail(g, x, y, P){ g.part(() => { const s = Math.round(sin(P.t*7)); g.ovalS(x-6, y-10+s, 9, 9, Or); g.oval(x-4, y-8+s, 5, 5, Wt.b); g.p(x-2, y-6+s, Or.d); }); },
+    head(g, x, y, P){ g.part(() => { [0,8].forEach(d => { g.poly([[x-2+d,y-9],[x+1+d,y-17-(P.ear|0)],[x+5+d,y-9]], d ? Or.d : Or.b); g.p(x+1+d, y-12, hex('#f7a8b8')); }); });
+      g.part(() => { g.ovalS(x-4, y-12, 18, 15, Or); g.mark(x-4, y-5, 18, 8, Or, Wt); g.rrectS(x+8, y-5, 8, 6, 2, Wt); g.rect(x+14, y-5, 2, 2, INK); g.hl(x+9, y-1, 4, Or.d);
+        if (P.mouth === 'open' || Math.floor(P.t*2)%3 === 0) g.rect(x+11, y, 3, 2, hex('#f7828c')); });
+      eye(g, x+5, y-8, P); g.p(x+4, y-11, Wt.b); g.p(x+7, y-11, Wt.b); } });
+}, drop);
+M('kumogoi', 5, 0, 'くもごい', 'Cloud Koi', 'A koi that swam up the waterfall, kept going, and now swims through the sky.', 18, (g, P) => {
+  const Wt = ramp(['#ffffff','#f6f2ee','#d8d2d6','#a8a0aa']), Rd = ramp(['#ff8a6a','#e84a2a','#b0301e','#7a1c14']), Gd = ramp(['#fff3a8','#ffd24a','#c8901c']), t = P.t, b = Math.round(sin(t*2.2)*1.5), sw = sin(t*(P.air ? 9 : 4)), y0 = GY-20+b, CL = ['#ffffff','#eef4ff','#c8d4ee'];
+  g.part(() => { const tw = Math.round(sw*3); g.poly([[CX-17,y0+4],[CX-27,y0-3+tw],[CX-24,y0+5],[CX-27,y0+13-tw],[CX-17,y0+8]], Rd.b); g.p(CX-24, y0+5, Rd.d); });
+  g.part(() => { g.ovalS(CX-19, y0-2, 38, 15, Wt); g.mark(CX-12, y0-2, 9, 8, Wt, Rd); g.mark(CX+2, y0-2, 10, 7, Wt, Rd); g.mark(CX-4, y0+6, 6, 5, Wt, Rd);
+    for (let i=-14;i<14;i+=4) g.p(CX+i, y0+4+((i>>2)&1), Wt.d); });
+  g.part(() => { const fw = Math.round(sw*2); g.poly([[CX-2,y0+11],[CX-8,y0+17+fw],[CX+3,y0+12]], Wt.b); g.poly([[CX-4,y0-1],[CX-9,y0-6-fw],[CX+2,y0-1]], Rd.b); });
+  g.part(() => { g.ovalS(CX+12, y0, 12, 11, Wt); g.mark(CX+12, y0, 6, 5, Wt, Rd); g.p(CX+22, y0+7, INK); g.line(CX+22, y0+8, CX+28, y0+11+Math.round(sw), Gd.b); g.line(CX+21, y0+9, CX+25, y0+14, Gd.b); });
+  eye(g, CX+18, y0+3, P);
+  g.part(() => { g.ovalS(CX-24, GY-6+b, 18, 6, CL); g.ovalS(CX-2, GY-5+b, 22, 5, CL); g.ovalS(CX+14, GY-7+b, 12, 5, CL); }, false);
+  if (Math.floor(t*4)%3 === 0) g.p(CX-30, y0+2, hex('#bfe6ff'));
+}, Object.assign({ float:true, aura:'sparkle' }, drop));
+M('tanchou', 4, 0, 'たんちょう', 'Red-Crowned Crane', 'A crane of a thousand years. It gives a lift to anyone who carries a folded paper crane — or looks like they might.', 18, (g, P) => {
+  const Wt = ramp(['#ffffff','#f6f7fb','#cdd3e2','#9aa2b8']), Bk = hex('#1e1c2a'), t = P.t, fl = sin(t*(P.air ? 12 : 4)), b = Math.round(fl*1.5), y0 = GY-22-b;
+  g.part(() => { const up = Math.round(fl*8); g.poly([[CX-6,y0+2],[CX-20,y0-8-up],[CX-30,y0-4-up],[CX-12,y0+6]], Wt.d); g.line(CX-30, y0-4-up, CX-20, y0-8-up, Bk, 2); });
+  g.part(() => { g.line(CX-14, y0+8, CX-27, y0+12, hex('#3a3448')); g.line(CX-14, y0+9, CX-27, y0+14, hex('#3a3448')); });
+  g.part(() => { g.ovalS(CX-16, y0-2, 30, 13, Wt); g.rect(CX-18, y0+3, 6, 5, Bk); g.p(CX-19, y0+7, Bk); });
+  g.part(() => { g.line(CX+11, y0+2, CX+18, y0-10, Bk, 3); g.line(CX+12, y0+3, CX+18, y0-7, Wt.b); g.ovalS(CX+15, y0-16, 8, 7, Wt); g.rect(CX+17, y0-17, 3, 2, hex('#e8384a')); g.rect(CX+15, y0-12, 4, 2, Bk); g.line(CX+22, y0-13, CX+29, y0-12, hex('#c8b48a'), 2); });
+  eye(g, CX+19, y0-15, P);
+  g.part(() => { const up = Math.round(fl*10); g.poly([[CX-4,y0+1],[CX+6,y0-12-up],[CX-14,y0-16-up],[CX-26,y0-10-up],[CX-10,y0+5]], Wt.b); g.line(CX-26, y0-10-up, CX-14, y0-16-up, Bk, 2); g.p(CX-20, y0-12-up, Bk); });
+}, Object.assign({ float:true }, drop));
+M('chochinkikyu', 4, 0, 'ちょうちんききゅう', 'Lantern Balloon', 'A festival lantern full of warm air and good wishes. It drifts toward wherever the music is.', 27, (g, P) => {
+  const Rd = ramp(['#ff8a6a','#e9503a','#b5302a','#7c1f24']), Gd = ramp(['#fff3a8','#f2bf3e','#b57e17']), t = P.t, b = Math.round(sin(t*1.8)*2), y0 = GY-31+b, fl = Math.floor(t*6)%3;
+  g.part(() => { g.rrectS(CX-14, y0, 28, 26, 9, Rd);
+    for (let j=4;j<24;j+=4) g.hl(CX-13, y0+j, 26, Rd.d);
+    g.oval(CX-9, y0+4, 5, 15, hex(['#ffb08a','#ffc49a','#ffa47a'][fl]));
+    g.stamp(CX-3, y0+8, ['wwwwwww','...w...','.wwwww.','...w...','.w.w.w.','w..w..w'], { w:hex('#fff3e0') });
+    g.rect(CX-11, y0-2, 22, 3, Gd.b); g.hl(CX-11, y0-2, 22, Gd.l); g.rect(CX-11, y0+25, 22, 3, Gd.b); g.hl(CX-11, y0+27, 22, Gd.d); });
+  g.part(() => { g.vl(CX, y0+28, 2, Gd.d); g.rect(CX-2, y0+30, 5, 2, Gd.b); for (let i=0;i<3;i++) g.vl(CX-1+i, y0+32, 2+((i+fl)%2), C.red.b); }, false);
+}, Object.assign({ float:true, aura:'glow' }, drop));
 /* mounts are never sold: each victory has a 12.5% chance of one turning up as a surprise */
 IT.MOUNT_DROPS = IT.list.filter(i => i.slot === 'mount'); IT.MOUNT_DROPS.forEach(i => { i.dropOnly = true; delete i.price; });
 })();

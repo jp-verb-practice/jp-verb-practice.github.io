@@ -97,7 +97,7 @@ PR.grant = (kind, id, how) => { if (PR.owns(kind, id)) return false; (kind==='ch
 /* Shop rank: every victory opens more of the shop. Higher ranks ask for harder wins. */
 PR.RANK_TEXT = [null, '', 'Win the adventure once', 'Win twice, at least once on Normal or harder', 'Win 4 times, at least once on Hard or harder', 'Win 7 times, at least once on Extreme'];
 PR.shopRank = () => { const s = S.stats; return s.wins >= 7 && s.winsExtreme >= 1 ? 5 : s.wins >= 4 && s.winsHardPlus >= 1 ? 4 : s.wins >= 2 && s.winsNormalPlus >= 1 ? 3 : s.wins >= 1 ? 2 : 1; };
-PR.rankNeed = it => it.slot === 'mount' ? Math.max(4, it.rarity) : it.rarity;
+PR.rankNeed = it => it.rank != null ? it.rank : it.slot === 'mount' ? Math.max(4, it.rarity) : it.rarity;
 PR.rankOK = it => true;   /* the shop no longer has ranks: it sells a few simple things, the rest is found */
 PR.buy = (kind, id) => {
   if (kind === 'char') return { ok:false, reason:'notforsale' };

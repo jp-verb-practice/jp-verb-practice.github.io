@@ -296,7 +296,7 @@ function renderDetail(){
   const slots = kind === 'char' ? IT.SLOTS.filter(s => d.slots[s]).map(s => `<i title="${IT.SLOT_INFO[s].en}">${IT.SLOT_INFO[s].jp}</i>`).join('') : '';
   const plain = tab === 'shop', perk = kind === 'item' && (d.slot === 'hand' || d.perk) ? IT.perkText(d) : '';
   box.innerHTML = `<div class="d-head r${plain ? 1 : d.rarity}"><p class="d-name">${escHTML(d.name.jp)} <small>${escHTML(d.name.en)}</small></p>${plain ? '' : `<p class="d-rar">${stars(d.rarity)} <span>${rar.jp} · ${rar.en}</span></p>`}</div>
-    <p class="d-desc">${escHTML(d.blurb || d.desc || '')}</p>${perk ? `<p class="d-perk">✦ ${escHTML(perk)}</p>` : kind === 'item' && d.slot === 'hand' ? '<p class="d-perk plain">A plain, honest weapon — no special talent.</p>' : ''}
+    <p class="d-desc">${escHTML(d.blurb || d.desc || '')}</p>${perk ? `<p class="d-perk">✦ ${escHTML(perk)}</p>` : kind === 'item' && d.slot === 'hand' ? (d.luxury ? '<p class="d-perk plain">A masterpiece for the eyes — pure luxury, no talent.</p>' : '<p class="d-perk plain">A plain, honest weapon — no special talent.</p>') : ''}
     ${kind === 'char' ? `<p class="d-slots"><span>Can wear:</span> ${slots}</p>${owned ? levelHTML(sel.id) : ''}` : (!fit ? `<p class="d-warn">${escHTML(curChar().name.short || curChar().name.en)} can't wear this — it is shown on a samurai. Choose another friend to use it.</p>` : '')}
     ${feat && !owned ? `<div class="feat"><span>🏅 ${d.price ? 'Or earn it free' : 'How to meet them'}: ${escHTML(d.unlock.text)}</span><div class="bar"><i style="width:${Math.round(feat.have/feat.need*100)}%"></i></div><small>${fmt(feat.have)} / ${fmt(feat.need)}</small></div>` : ''}
     <div class="d-actions">${actions}</div>`;

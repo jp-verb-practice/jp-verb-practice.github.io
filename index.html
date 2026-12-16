@@ -36,7 +36,7 @@
             <canvas id="stageCanvas" aria-hidden="true"></canvas>
             <div id="promptLayer"></div>
             <div id="hud" class="hud hidden">
-              <div class="hud-left"><button id="levelBtn" class="level-btn" type="button" title="About this place"></button><div id="hudPips" class="pips" aria-hidden="true"></div><div class="ki"><button id="btnKi" class="ki-btn" type="button" disabled title="Special ability — when full, press Space (answer box empty) or Tab, or type tsukae">⚡ <span id="kiName"></span></button><div id="kiBar" class="ki-bar"><i></i></div></div></div>
+              <div class="hud-left"><button id="levelBtn" class="level-btn" type="button" title="About this place"></button><div id="hudPips" class="pips" aria-hidden="true"></div><div class="ki"><button id="btnKi" class="ki-btn" type="button" disabled title="Special ability — when full, press Space (answer box empty) or Tab, or type tsukae">⚡ <span id="kiName"></span></button><div id="kiBar" class="ki-bar"><i></i></div></div><button id="btnSp" class="sp-meter" type="button" title="Streak special — charges with answers in a row; press Shift to use it"><span class="sp-lab">ひっさつ</span><span class="sp-pips" id="spPips"></span><kbd class="sp-key">⇧ Shift</kbd></button></div>
               <div id="hudCombo" class="hud-combo" aria-live="polite"></div>
               <div class="hud-right">
                 <div id="hudLives" class="hud-box lives"></div>
@@ -100,6 +100,7 @@
 <script src="js/mounts.js"></script>
 <script src="js/perks.js"></script>
   <script src="js/items3.js"></script>
+  <script src="js/items4.js"></script>
 <script src="js/fx.js"></script>
   <script src="js/sushi.js"></script>
 <script src="js/progress.js"></script>

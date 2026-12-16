@@ -608,3 +608,39 @@ body.theatre-on #toasts{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 64px
 .sl-msg{min-height:1.2em;font-size:13px;font-weight:700;color:#ffe08a;margin:4px 0 0}
 .unlock-line.storm{background:linear-gradient(90deg,#3a2e08,#6a5208,#3a2e08);color:#fff27a;border:1px solid #ffe23a;box-shadow:0 0 18px rgba(255,226,58,.45)}
 .setup2 h3 small{display:block;font-size:13px;font-weight:700;letter-spacing:.06em;opacity:.92;margin-top:1px}
+
+/* =====================================================================================================
+   Saved streak special meter · treasure chest pop · boss tricks · Insight hints
+   ===================================================================================================== */
+.sp-meter{display:flex;align-items:center;gap:6px;background:rgba(26,19,15,.72);border:1.5px solid rgba(233,196,106,.42);border-radius:9px;padding:2px 8px;color:#c9b38e;font-weight:800;font-size:12px;font-family:var(--font);cursor:default;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.sp-lab{font-family:var(--font-jp);letter-spacing:.06em}
+.sp-pips{display:flex;gap:2px}.sp-pips i{width:7px;height:10px;border-radius:2px;background:#2a2238;border:1px solid #6b5540}.sp-pips i.on{background:linear-gradient(#fff7a8,#ffb347);border-color:#b8781a}
+.sp-key{display:none;font:800 10px/1 var(--font);background:#fff3c8;color:#2a1c05;border-radius:4px;padding:2px 4px}
+.sp-meter.full{border-color:#ffd24a;color:#fff3a8;cursor:pointer;box-shadow:0 0 0 2px rgba(255,210,74,.5),0 0 18px rgba(255,210,74,.6);animation:beat .8s infinite}.sp-meter.full .sp-key{display:inline-block}
+.sp-meter.auto .sp-key{display:none}
+@media (prefers-reduced-motion:reduce){.sp-meter.full{animation:none}}
+.chest-pop{position:absolute;left:50%;top:22%;transform:translateX(-50%);z-index:6;pointer-events:none;display:flex;flex-direction:column;align-items:center;filter:drop-shadow(0 8px 14px rgba(0,0,0,.45));animation:cpIn .45s cubic-bezier(.2,1.5,.4,1) both}
+.chest-pop .cp-box{animation:cpShake .3s ease-in-out 3 .05s}
+.chest-pop .cp-box .art-frame{width:136px;height:136px;background:transparent;border:0;box-shadow:none}
+.chest-pop .cp-item{display:none;flex-direction:column;align-items:center;text-align:center;background:rgba(26,19,15,.92);border:2px solid var(--rc,#ecb53c);border-radius:14px;padding:6px 18px 10px;color:#fff;min-width:180px}
+.chest-pop .cp-item small{color:#ffe08a;font-weight:900;letter-spacing:.08em;font-size:11px}.chest-pop .cp-item b{font:800 22px var(--font-jp)}.chest-pop .cp-item span{font-size:12.5px;color:#f1e7d3}
+.chest-pop .cp-item .reward-art{width:104px;height:104px;margin:0 auto 2px}.chest-pop .cp-item .art-frame{width:84px;height:84px}
+.chest-pop.open .cp-box{display:none}.chest-pop.open .cp-item{display:flex;animation:rwPop .5s cubic-bezier(.2,1.6,.4,1) both}
+.chest-pop.r4 .cp-item{--rc:#c084ff;box-shadow:0 0 22px rgba(192,132,255,.55)}.chest-pop.r5 .cp-item{--rc:#f0a93a;box-shadow:0 0 28px rgba(240,169,58,.75)}
+.chest-pop.gone{animation:cpOut .5s ease forwards}
+@keyframes cpIn{from{opacity:0;transform:translate(-50%,-60px) scale(.6)}}
+@keyframes cpShake{25%{transform:rotate(-8deg) translateY(-3px)}75%{transform:rotate(8deg) translateY(-3px)}}
+@keyframes cpOut{to{opacity:0;transform:translate(-50%,-30px) scale(.9)}}
+.prompt.zig{animation:zig 1s ease-in-out infinite}
+@keyframes zig{0%,100%{margin-left:-34px}50%{margin-left:34px}}
+.prompt.flick{animation:flick .7s steps(2,end) infinite}
+@keyframes flick{50%{opacity:.08}}
+.prompt.dusk{filter:brightness(.32) saturate(.4);transition:filter .3s}
+.prompt.wob .p-main{animation:wobm .5s ease-in-out infinite}
+@keyframes wobm{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
+.prompt.jolt{animation:jolt .12s linear 5}
+@keyframes jolt{25%{margin-left:-8px}75%{margin-left:8px}}
+.prompt.mirror .p-main{transform:scaleX(-1)}
+.prompt.tiny .p-main{font-size:.6em}
+.p-hint{display:block;margin-top:3px;font:800 13px var(--font-jp);color:#1d6fa8;background:#e6f6ff;border-radius:6px;padding:1px 8px}
+@media (prefers-reduced-motion:reduce){.prompt.zig,.prompt.flick,.prompt.wob .p-main,.prompt.jolt{animation:none}}

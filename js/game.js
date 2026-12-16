@@ -18,6 +18,8 @@ const sceneSrc = (sc, alt) => alt && sc.alt ? sc.alt : sc.img;
 const isAlt = n => !!(run && run.alt && run.alt[run.arcade ? 0 : n-1] && sceneOf(n) && sceneOf(n).alt);
 const DIFF = { easy:{ jp:'やさしい', en:'Easy', stars:1, mult:1, note:'Half a heart per miss' }, medium:{ jp:'ふつう', en:'Normal', stars:2, mult:1.25, note:'One heart per miss' },
                hard:{ jp:'むずかしい', en:'Hard', stars:3, mult:1.5, note:'Words fall 20% faster' }, extreme:{ jp:'げきむず', en:'Extreme', stars:4, mult:2, note:'One heart. No mistakes.' } };
+/* koban come in 15% slower than they used to, so every purse feels earned */
+const ECON = 0.85, coinMult = () => DIFF[run.diff].mult*ECON, econ = n => Math.max(1, Math.round(n*ECON));
 const bi = (jp, en) => `<span class="bi"><b>${jp}</b><small>${en}</small></span>`;
 const stars = n => '<span class="stars">' + '★'.repeat(n) + '</span>';
 G.stars = stars; G.bi = bi; G.DIFF = DIFF;
@@ -143,7 +145,7 @@ const SPECIALS = G.SPECIALS = {
   samurai_beni:   SPX('ぐれんせんぷう', 'Crimson Tornado', 8, 'whirl', { cols:REDS, tint:'#ff2a2a', slow:0.35, dur:3.4, spin:7 }),
   samurai_sui:    SPX('うずしお', 'Whirlpool', 8, 'vortex', { cols:TEAL }),
   samurai_kin:    SPX('らいこうちょうやく', 'Thunder Leap', 8, 'lightning', { cols:['#6a3c0c','#e8b236','#fff06a','#ffffff'] }),
-  samurai_rai:    SPX('いなずまたつまき', 'Thunder Tornado', 8, 'whirl', { cols:['#2a2208','#c89a10','#ffe23a','#bff4ff','#ffffff'], tint:'#ffe23a', slow:0.4, dur:3.6, spin:8, storm:true }),
+  samurai_rai:    SPX('いなずまたつまき', 'Thunder Tornado', 8, 'whirl', { cols:['#04123a','#1440b0','#2f8cff','#9ae6ff','#ffffff'], tint:'#2a7aff', slow:0.4, dur:4.0, spin:8, storm:true }),
   samurai_yukari: SPX('ふじふぶき', 'Wisteria Storm', 8, 'vanish', { kind:'petal', cols:['#c4a0f0','#8a5ad0','#f0e0ff','#ffffff'] }),
   samurai_midori: SPX('ちくりんしっぷう', 'Bamboo Cyclone', 8, 'dash', { trail:'leaf', cols:['#2d7a47','#6ac84a','#c8f08a','#ffffff'] }),
   samurai_momo:   SPX('ももはなび', 'Peach Blossom Burst', 8, 'leap', { land:'bloom', cols:['#ffb3c8','#ff7aa0','#fff0f4','#ffd24a'] }),
@@ -180,7 +182,7 @@ const SPECIALS = G.SPECIALS = {
   _default:       SPX('ひっさつ', 'Special Move', 8, 'leap', { launch:'pounce', cols:['#ffd24a','#ffffff','#ff8a3a','#fff3a8'] })
 };
 /* the ninja's everyday moves: a forward roll or a flying kick, with a star thrown at the word */
-const MINI = { roll:SPX('', '', 0, 'roll', { dur:0.62, mini:true, cols:['#3a3448','#8a849a','#d8d4e4'] }), kick:SPX('', '', 0, 'kick', { dur:0.62, mini:true, cols:['#3a3448','#8a849a','#d8d4e4'] }) };
+const MINI = { flip:SPX('', '', 0, 'flip', { dur:0.78, mini:true, cols:['#ffffff','#fff3a8','#ffd24a'] }), twirl:SPX('', '', 0, 'twirl', { dur:0.85, mini:true, cols:['#ffffff','#9fe4ff','#ffb3c8','#fff3a8'] }), roll:SPX('', '', 0, 'roll', { dur:0.62, mini:true, cols:['#3a3448','#8a849a','#d8d4e4'] }), kick:SPX('', '', 0, 'kick', { dur:0.62, mini:true, cols:['#3a3448','#8a849a','#d8d4e4'] }) };
 /* leap timing per take-off: preparation, time in the air, peak height */
 const LEAPS = { pounce:[0.45,0.7,70], puff:[0.35,0.85,90], lily:[0.35,1.0,150], sprout:[0.7,0.9,140], rocket:[0.55,0.9,150], moon:[0.35,1.5,170,1], geyser:[0.7,0.9,160],
   eruption:[1.0,1.1,190], lantern:[0.4,1.5,120,1], soar:[0.45,1.6,170,1], dragon:[0.5,1.6,190,1], bloom:[0.35,0.9,110], smash:[0.3,0.9,100], quake:[0.35,0.8,110] };
@@ -199,6 +201,23 @@ function endSpecial(){ const s = SP; if (!s) return; SP = null; hero.ov = null; 
 function cancelSpecial(){ SP = null; if (hero) { hero.ov = null; hero.ghosts = null; hero.lift = 0; } SHOTS.length = 0; BIGFX.length = 0; }
 const once = k => SP.once[k] ? false : (SP.once[k] = true);
 const spark = (x, y, cols, n, o={}) => ps.burst(x, y, n, Object.assign({ cols, s0:80, s1:260, up:60, g:300, ttl:0.9, shape:'sq', sizes:[1,2,2] }, o));
+/* Rai's thunder tornado: Rai spins in place, faster and faster, until the blue funnel swallows them; it roars to the
+   next spot with lightning striking all around, then bursts and Rai is standing there. */
+function stepStorm(s, d, o, t, dt, x0, x1, g, C, st){ const D = s.dur, R = Math.random;
+  const grow = 0.28*eOut(segT(t, 0.1, 0.8)) + 0.72*eOut(segT(t, 0.85, 1.4)), go = eIO(segT(t, 1.45, D - 0.85)), fade = segT(t, D - 0.75, D), hide = segT(t, 1.0, 1.35);
+  s.cx = x0 + (x1 - x0)*go; s.grow = grow*(1 - fade); s.spinT = t*3 + t*t*2.6; s.psScale = fade < 1 ? d.slow : 1; s.intense = segT(t, 0.8, 1.3)*(1 - fade);
+  o.x = s.cx; o.lift = (18 + Math.sin(t*5)*5)*grow*(1 - fade); st(fade > 0.35 ? 'cheer' : 'ready');
+  if (fade < 0.35) { const rate = 6 + t*t*16; o.sx = Math.cos(t*rate); }
+  o.alpha = fade > 0.2 ? 1 : 1 - hide; o.hidden = hide >= 1 && fade <= 0.2;
+  s.darken = 0.5*s.grow; s.tint = [d.tint, 0.16*s.grow]; shake = Math.max(shake, 1 + 5*s.grow*s.intense);
+  for (let i = 0; i < 2; i++) if (R() < s.grow) ps.add({ x:s.cx + (R() - 0.5)*170*s.grow, y:g - R()*330*s.grow, vx:(R() - 0.5)*140, vy:-60 - R()*120, ttl:0.6, col:rand(C), size:rand([1,2,2]) });
+  if (t > 0.9 && R() < 0.7*s.grow) ps.add({ x:s.cx + (R() - 0.5)*160*s.grow, y:g - 20 - R()*300*s.grow, ttl:0.14, col:R() < 0.5 ? '#fff7a8' : '#ffffff', shape:'bolt', fade:false });
+  if (t > 0.3 && once('s0')) { strike(x0 + 90, g - 4); after(0.12, () => strike(x0 - 80, g - 4)); flash(); shake = Math.max(shake, 10); sfx.boss(); }
+  if (hide >= 1 && once('gone')) { ps.ring(s.cx, g - 80, '#9ae6ff', 120); sfx.dash(); }
+  s.zap = (s.zap || 0) - dt; if (s.grow > 0.7 && go > 0 && fade <= 0 && s.zap <= 0) { s.zap = 0.3 + R()*0.25; strike(s.cx + (R() < 0.5 ? -1 : 1)*(60 + R()*100), g - 4); shake = Math.max(shake, 8); sfx.slash(); }
+  if (fade > 0 && once('burst')) { spark(s.cx, g - 60, C, 60, { s0:180, s1:460, up:140, ttl:1.3, sizes:[1,2,3] }); ps.ring(s.cx, g - 60, '#9ae6ff', 170); ps.ring(s.cx, g - 60, '#ffffff', 110);
+    strike(s.cx, g - 4); after(0.1, () => strike(s.cx - 44, g - 4)); after(0.18, () => strike(s.cx + 44, g - 4)); flash(); shake = Math.max(shake, 14); sfx.boss(); }
+}
 function stepSpecial(dt){
   if (!SP) return; const s = SP, d = s.d, o = hero.ov, x0 = s.x0, x1 = s.x1, g = floorY; s.t += dt; const t = s.t, R = Math.random, C = d.cols || ['#ffffff','#ffd24a','#ffffff','#fff3a8'];
   const st = n => { if (o.state !== n) { o.state = n; o.t0 = T; } };
@@ -211,16 +230,12 @@ function stepSpecial(dt){
       if (s.H > 20 && R() < 0.9) ps.add({ x:s.crest + 8 + R()*24, y:g - s.H, vx:60 + R()*140, vy:-80 - R()*100, g:420, ttl:0.7, col:R() < 0.6 ? '#ffffff' : '#bfe6ff', size:rand([1,2]) });
       if (crash > 0 && once('crash')) { spark(x1, g - 8, ['#ffffff','#9ad6ff','#3c86e0'], 50, { s0:120, s1:360, up:240, g:520, ttl:1.1, sizes:[1,2,3] }); ps.ring(x1, g - 6, '#ffffff', 130); shake = Math.max(shake, 10); sfx.land(); sfx.boss(); }
       break; }
-    case 'whirl': { const D = s.dur, grow = eOut(segT(t, 0, 0.7)), go = eIO(segT(t, 0.8, D - 0.8)), fade = segT(t, D - 0.7, D);
+    case 'whirl': if (d.storm) { stepStorm(s, d, o, t, dt, x0, x1, g, C, st); break; } { const D = s.dur, grow = eOut(segT(t, 0, 0.7)), go = eIO(segT(t, 0.8, D - 0.8)), fade = segT(t, D - 0.7, D);
       s.cx = x0 + (x1 - x0)*go; s.grow = grow*(1 - fade); s.psScale = fade < 1 ? (d.slow || 0.5) : 1;
       o.x = s.cx; o.lift = (34 + Math.sin(t*4)*8)*s.grow; st(fade > 0.4 ? 'cheer' : 'jump'); if (fade < 0.4) o.sx = Math.cos(t*(d.spin || 8));
       shake = Math.max(shake, (d.small ? 1.6 : 3.4)*s.grow); s.tint = [d.tint || '#ff2a2a', 0.14*s.grow];
       if (R() < 0.9*s.grow) ps.add({ x:s.cx + (R() - 0.5)*120, y:g - R()*(d.small ? 190 : 270)*s.grow, vx:(R() - 0.5)*90, vy:-40 - R()*90, ttl:0.7, col:rand(C), size:rand([1,2]) });
-      if (d.storm) { s.darken = 0.42*s.grow; s.tint = [d.tint, 0.1*s.grow];   /* the storm tornado: bolts crawl up the funnel and strike the ground around it */
-        if (R() < 0.55*s.grow) ps.add({ x:s.cx + (R() - 0.5)*150*s.grow, y:g - 20 - R()*280*s.grow, ttl:0.16, col:R() < 0.5 ? '#fff7a8' : '#bff4ff', shape:'bolt', fade:false });
-        if (t > 0.35 && once('s0')) { strike(x0, g - 4); flash(); shake = Math.max(shake, 10); sfx.boss(); }
-        s.zap = (s.zap || 0) - dt; if (s.grow > 0.6 && fade <= 0 && s.zap <= 0) { s.zap = 0.38 + R()*0.3; strike(s.cx + (R() < 0.5 ? -1 : 1)*(50 + R()*90), g - 4); shake = Math.max(shake, 7); sfx.slash(); } }
-      if (fade > 0 && once('burst')) { spark(s.cx, g - 60, C, 46, { s0:160, s1:420, up:120, ttl:1.2, sizes:[1,2,3] }); ps.ring(s.cx, g - 60, C[3] || '#ffffff', 150); shake = Math.max(shake, 10); sfx.boss(); if (d.storm) { strike(s.cx, g - 4); after(0.1, () => strike(s.cx - 40, g - 4)); after(0.18, () => strike(s.cx + 40, g - 4)); flash(); } }
+      if (fade > 0 && once('burst')) { spark(s.cx, g - 60, C, 46, { s0:160, s1:420, up:120, ttl:1.2, sizes:[1,2,3] }); ps.ring(s.cx, g - 60, C[3] || '#ffffff', 150); shake = Math.max(shake, 10); sfx.boss(); }
       break; }
     case 'vortex': { const sink = segT(t, 0.15, 0.6), go = eIO(segT(t, 0.6, 1.3)), up = segT(t, 1.3, 1.9);
       s.vx = up > 0 ? x1 : x0 + (x1 - x0)*go; s.vr = 64*Math.min(1, t*3)*(1 - segT(t, 1.8, 2.3)); s.up = up;
@@ -282,8 +297,10 @@ function stepSpecial(dt){
       if (fly > 0 && fly < 1) trailFx(kind, o.x, g - o.lift, C);
       if (fly >= 1 && once('landfx')) landFx(d.land || '', x1, C);
       break; }
-    case 'roll': case 'tumble': case 'bounce3': case 'kick': { const D = s.dur, go = segT(t, s.mini ? 0.02 : 0.2, s.mini ? D*0.92 : D - 0.4);
-      o.x = x0 + (x1 - x0)*(s.fx === 'bounce3' ? go : eIO(go)); st(go < 1 ? (s.fx === 'kick' ? 'jump' : 'ready') : 'cheer');
+    case 'roll': case 'tumble': case 'bounce3': case 'kick': case 'flip': case 'twirl': { const D = s.dur, go = segT(t, s.mini ? 0.02 : 0.2, s.mini ? D*0.92 : D - 0.4);
+      o.x = x0 + (x1 - x0)*(s.fx === 'bounce3' ? go : eIO(go)); st(go < 1 ? (s.fx === 'kick' || s.fx === 'flip' || s.fx === 'twirl' ? 'jump' : 'ready') : 'cheer');
+      if (s.fx === 'flip') { o.lift = arcY(go, 96); o.piv = 20; o.rot = -eIO(go)*Math.PI*2; s.ghostOn = go > 0.05 && go < 0.95; s.gGap = 0.03; if (go > 0.5 && once('top')) { ps.burst(o.x, g - o.lift - 50, 12, { cols:C, s0:60, s1:180, ttl:0.7, shape:'star' }); sfx.flourish(); } if (go >= 1 && once('fl')) ps.dust(x1, g, 6); }
+      if (s.fx === 'twirl') { o.lift = arcY(go, 64); o.sx = Math.cos(go*Math.PI*8); if (go > 0 && go < 1 && R() < 0.7) ps.add({ x:o.x + (R() - 0.5)*60, y:g - o.lift - 20 - R()*80, vy:-30, ttl:0.7, col:rand(C), shape:'star', size:1 }); if (go > 0.1 && once('tw')) sfx.flourish(); }
       if (s.fx === 'roll') { o.piv = 20; o.rot = eIO(go)*Math.PI*(s.mini ? 2 : 4); s.ghostOn = go > 0 && go < 1; if (!s.mini && R() < 0.6) ps.add({ x:o.x + (R() - 0.5)*30, y:g - 10, vx:-80*R(), vy:-90*R(), g:300, ttl:0.6, col:'#ffffff', size:1 }); }
       if (s.fx === 'kick') { o.lift = arcY(go, 46); o.rot = -0.55*Math.sin(go*Math.PI); s.ghostOn = true; s.gGap = 0.03; }
       if (s.fx === 'tumble') { o.piv = 18; o.rot = Math.sin(go*Math.PI*7)*1.2*(1 - go*0.7); o.lift = Math.abs(Math.sin(go*Math.PI*3))*48*(1 - go*0.4); if (go > 0 && go < 1 && Math.abs(Math.sin(go*Math.PI*3)) < 0.08 && once('tb' + Math.round(go*3))) { ps.ring(o.x, g - 2, rand(C), 60); shake = Math.max(shake, 5); sfx.land(); } }
@@ -368,6 +385,18 @@ function drawWhirl(cx, g, grow, t, cols, layer, small){ const N = 26, Hh = (smal
       const streak = (j % 4) < 2, c = streak ? cols[Math.min(cols.length - 1, front ? 3 : 2)] : cols[(i + j) % 2];
       ctx.globalAlpha = front ? (streak ? 0.95 : 0.55) : 0.9; PXR(cxx + Math.cos(a)*r - b*1.5, y + Math.sin(a)*r*0.26 - b*0.75, b*3, b*1.5, c); } }
   ctx.globalAlpha = 1; }
+/* the storm funnel: denser and brighter than the other tornadoes, with a solid glowing core in front that hides the rider */
+function drawStorm(s, g, C, layer){ const grow = s.grow, k = s.intense || 0; if (grow < 0.03) return; const cx = s.cx, Hh = 360*grow, N = 34, b = BLK();
+  if (layer === 'back') { ctx.globalAlpha = 0.55*grow; disc(cx, g + 4, 96*grow, C[1], 0.18); const gr = ctx.createRadialGradient(cx, g - Hh*0.45, 10, cx, g - Hh*0.45, Hh*0.75);
+    gr.addColorStop(0, 'rgba(90,170,255,' + (0.45*grow).toFixed(2) + ')'); gr.addColorStop(1, 'rgba(20,60,200,0)'); ctx.globalAlpha = 1; ctx.fillStyle = gr; ctx.fillRect(cx - Hh, g - Hh*1.3, Hh*2, Hh*1.4); }
+  for (let i = 0; i < N; i++) { const y = g + 4 - i*(Hh/N), r = (16 + i*5.2)*grow + 6, cxx = cx + Math.sin(s.spinT*0.8 + i*0.31)*i*1.0, n = 18 + i*2;
+    if (layer === 'front' && k < 0.4 && i > N*(0.12 + k)) continue;   /* while Rai spins up, only the base swirls in front: you can see them turning */
+    if (layer === 'front') { ctx.globalAlpha = (0.12 + 0.5*k)*grow; ctx.fillStyle = i % 2 ? C[2] : C[1]; ctx.beginPath(); ctx.ellipse(cxx, y, r*0.72, r*0.2 + 3, 0, 0, 7); ctx.fill(); }
+    else { ctx.globalAlpha = 0.4; ctx.fillStyle = C[1]; ctx.beginPath(); ctx.ellipse(cxx, y, r, r*0.26 + 2, 0, 0, 7); ctx.fill(); }
+    for (let j = 0; j < n; j++) { const a = s.spinT*(1 + i*0.03) + j*6.283/n - i*0.3, front = Math.sin(a) > 0; if ((layer === 'front') !== front) continue;
+      const streak = (j % 3) < 2, c = streak ? (front ? (j % 6 === 0 ? C[4] : C[3]) : C[2]) : C[(i + j) % 2 ? 1 : 2];
+      ctx.globalAlpha = front ? (streak ? 1 : 0.7) : 0.95; PXR(cxx + Math.cos(a)*r - b*2, y + Math.sin(a)*r*0.26 - b*0.75, b*4, b*1.5, c); } }
+  ctx.globalAlpha = 1; if (layer === 'front' && grow > 0.2 && k > 0.45) drawArcs(cx, g, grow); }
 /* electric arcs crackling inside Rai's funnel: fresh zigzags every frame, cyan with white cores */
 function drawArcs(cx, g, grow){ const b = BLK(), Hh = 330*grow, n = 3 + Math.floor(Math.random()*3);
   for (let k = 0; k < n; k++) { let y = g - 10 - Math.random()*Hh*0.5, x = cx + (Math.random() - 0.5)*60*grow; const steps = 6 + Math.floor(Math.random()*6), col = Math.random() < 0.5 ? '#bff4ff' : '#fff7a8';
@@ -407,7 +436,7 @@ function drawOverlay(){ let dark = SP ? SP.darken : 0, tint = SP ? SP.tint : nul
 function drawSpecial(layer){ const s = SP; if (!s) return; const g = floorY, C = s.d.cols || [];
   switch (s.fx) {
     case 'wave': if (layer === 'back') { drawWave(s.crest, s.H, g, C); if (s.once.crash) { const k2 = segT(s.t, 1.9, 2.6); ctx.globalAlpha = 1 - k2; disc(s.x1, g + 4, 60 + k2*140, '#ffffff', 0.12); ctx.globalAlpha = 1; } } break;
-    case 'whirl': drawWhirl(s.cx, g, s.grow, s.t, C, layer, s.d.small); if (layer === 'back' && s.grow > 0.05) { ctx.globalAlpha = 0.5*s.grow; disc(s.cx, g + 4, 80*s.grow, C[1], 0.16); ctx.globalAlpha = 1; } if (layer === 'front' && s.d.storm && s.grow > 0.2) drawArcs(s.cx, g, s.grow); break;
+    case 'whirl': if (s.d.storm) { drawStorm(s, g, C, layer); break; } drawWhirl(s.cx, g, s.grow, s.t, C, layer, s.d.small); if (layer === 'back' && s.grow > 0.05) { ctx.globalAlpha = 0.5*s.grow; disc(s.cx, g + 4, 80*s.grow, C[1], 0.16); ctx.globalAlpha = 1; } if (layer === 'front' && s.d.storm && s.grow > 0.2) drawArcs(s.cx, g, s.grow); break;
     case 'vortex': if (layer === 'back') { for (let i = 0; i < 6; i++) dots(s.vx, g + 2, s.vr*(1 - i/6), C[(i % 3) + 1], 18, 0.22, -s.t*8*(1 + i*0.3)); if (s.up > 0 && s.up < 0.85) { const h = hero.ov ? hero.ov.lift : 0, b = BLK()*2; for (let y = 0; y < h; y += b) PXR(s.x1 - 14 + Math.sin(y*0.2 + T*20)*2, g - y - b, 28, b, (y/b) % 3 ? C[2] : C[3]); } } break;
     case 'vanish': if (layer === 'front' && s.d.kind === 'fox') { const n = s.d.nine ? 9 : 3, cx = hero.ov && !hero.ov.hidden ? hero.ov.x : s.tx, cy = g - 60, rr = s.d.nine ? 70 : 48;
         for (let i = 0; i < n; i++) { const a = s.t*4 + i/n*6.283, x = cx + Math.cos(a)*rr, y = cy + Math.sin(a)*rr*0.6, fl = Math.sin(T*20 + i)*2; disc(x, y, 10, C[1]); disc(x, y - 4 + fl, 7, C[2]); disc(x, y - 7 + fl, 4, C[3]); } } break;
@@ -558,30 +587,42 @@ function showArcade(){
   draw();
 }
 G.showArcade = showArcade;
-/* a wave is cleared: the next one is the same place, a little faster */
+/* a wave is cleared: no stopping — a quick cheer, the counter ticks up, and the traveler runs on into the next, faster wave */
 function arcadeClear(){
-  mode = 'levelclear'; clearPrompt(); setDeck(false); const A = run.arcade, n = run.level, mult = DIFF[run.diff].mult, flawless = run.levelClean, wasBoss = A.bossNow;
+  const A = run.arcade, n = run.level, mult = coinMult(), flawless = run.levelClean, wasBoss = A.bossNow, r0 = run;
   const bonus = Math.round((20 + 6*Math.min(n, 30))*mult), fb = flawless ? Math.round(30*mult) : 0, bossBonus = wasBoss ? Math.round(120*mult) : 0; PR.bump('levelsCleared'); if (flawless) PR.bump('flawlessLevels');
-  let loot = null; if (wasBoss) { A.bosses++; PR.bump('bossWins'); loot = PR.rollLoot(rand([['hand'], ['head','top','legs','back','fx']]), lootM(), A.rareAdd + 0.05); if (boss) { boss.rest = 'bow'; boss.set('bow', { next:'sad' }); } sfx.victory(); }
-  PR.earn(bonus + fb + bossBonus, 'level'); run.coins += bonus + fb + bossBonus; gainXp(wasBoss ? 30 : 10); if (!wasBoss) sfx.levelClear(); hero.rest = 'cheer'; hero.set('cheer'); ps.confetti(hero.x, hero.y - 70, 46); ps.confetti(LW*0.5, 120, 30);
-  const key = 'arc' + A.scene, rec = n > (PR.S.best[key] || 0); if (rec) { PR.S.best[key] = n; PR.save(); }
-  const up = randInt(1, 3), hp = randInt(2, 4); A.speedMul *= 1 + up/100; A.heartP += hp/100; A.rareAdd += 0.01;
-  if (wasBoss) A.nextBoss = n + randInt(4, 5); A.bossNow = n + 1 === A.nextBoss; if (A.bossNow) run.bossDef = rand(BOSSES);
+  let loot = null; if (wasBoss) { A.bosses++; PR.bump('bossWins'); loot = PR.rollLoot(rand([['hand'], ['head','top','legs','back','fx']]), lootM(), A.rareAdd + 0.05); if (boss) { const b = boss; b.rest = 'bow'; b.set('bow', { next:'sad' }); after(0.7, () => { if (boss === b) b.dashTo(LW + 160, () => { if (boss === b) boss = null; }); }); } sfx.victory(); }
+  const total = bonus + fb + bossBonus; PR.earn(total, 'level'); run.coins += total; gainXp(wasBoss ? 30 : 10); if (!wasBoss) sfx.waveUp(); hero.rest = 'cheer'; hero.set('cheer'); ps.confetti(hero.x, hero.y - 70, 30);
+  const key = 'arc' + A.scene, prev = PR.S.best[key] || 0, rec = n > prev; if (rec) { PR.S.best[key] = n; PR.save(); }
+  /* every wave: faster (two rolls of 1–3%), hearts a little likelier, rare finds likelier — the numbers stay secret */
+  A.speedMul *= 1 + (randInt(1, 3) + randInt(1, 3))/100; A.heartP += randInt(1, 3)/100; A.rareAdd += 0.01;
+  if (wasBoss) A.nextBoss = n + randInt(4, 5); A.bossNow = n + 1 === A.nextBoss; if (A.bossNow) run.bossDef = nextArcBoss();
+  ps.text(LW/2, 132, wasBoss ? 'BOSS DEFEATED!' : 'WAVE ' + n + ' CLEAR!', { scale:5, col:wasBoss ? '#ffd24a' : '#ffffff', ttl:1.5, vy:-10 });
+  ps.text(LW/2, 186, '+' + fmt(total) + ' 小判' + (flawless ? '  むきず!' : ''), { scale:3, col:'#ffe08a', ttl:1.5, vy:-10 });
+  after(0.55, () => { if (run !== r0 || run.over) return; ps.text(LW/2, 232, 'SPEED UP!', { scale:4, col:'#9fe4ff', ttl:1.2, vy:-14 }); sfx.speedUp(); });
+  if (rec && prev > 0 && !A.bestShown) { A.bestShown = true; after(0.9, () => { if (run === r0) ps.text(LW/2, 276, 'NEW BEST!', { scale:3, col:'#ff8ad0', ttl:1.4 }); }); }
+  if (loot) after(0.4, () => chestPop(loot, 'ボスのたから · Boss prize'));
   /* Rai, the storm samurai, can answer the call from wave 15 on: 10% there, 2% more for every wave after */
-  const RAI = 'samurai_rai', raiP = 0.10 + 0.02*(n - 15); let rai = null;
-  if (n >= 15 && JV.characters.byId[RAI] && !PR.ownsChar(RAI) && Math.random() < raiP) { PR.grant('char', RAI, 'arcade'); PR.saveNow(); rai = JV.characters.byId[RAI]; JV.bus.emit('character:earned', rai);
-    after(0.35, () => { strike(hero.x + 30, floorY - 4); after(0.12, () => strike(hero.x - 50, floorY - 4)); flash(); shake = Math.max(shake, 12); ps.text(hero.x, hero.y - 190, 'RAI JOINED YOU!', { scale:4, col:'#fff27a', ttl:1.8 }); }); }
-  const got = PR.checkAchievements(), lv = sceneOf(n), r0 = run; if (rai) got.chars.push(rai);
-  after(0.9, () => { if (mode !== 'levelclear' || run !== r0) return; showOverlay(`<div class="panel clear">
-      <div class="ribbon">${bi(wasBoss ? 'ボスげきは！' : 'クリア！', 'Wave ' + n + (wasBoss ? ' — boss defeated!' : ' cleared!'))}</div>
-      <p class="clear-line"><span class="jp"><ruby>${lv.name}<rt>${lv.reading}</rt></ruby></span> · アーケード${rec ? ' · <b>NEW BEST!</b>' : ''}</p>
-      <div class="tally"><div><span>Answers</span><b><i class="koban"></i>${fmt(run.levelCoins)}</b></div><div><span>Wave bonus</span><b><i class="koban"></i>${fmt(bonus)}</b></div>${flawless ? `<div class="hi"><span>むきず！ Flawless</span><b><i class="koban"></i>${fmt(fb)}</b></div>` : ''}${wasBoss ? `<div class="hi"><span>ボス · Boss</span><b><i class="koban"></i>${fmt(bossBonus)}</b></div>` : ''}<div><span>けいけんち · ${escHTML(hero.sprite.def.name.short || hero.sprite.def.name.en)} ★Lv ${PR.charLevel()}</span><b class="xp-b">+${run.levelXp||0} XP</b></div><div class="total"><span>Purse</span><b>${coinPill()}</b></div></div>
-      ${loot ? `<div class="loot">${lootCard('ボスのたから · Boss prize', loot, '')}</div>` : ''}
-      ${got.chars.map(c => `<p class="unlock-line${c === rai ? ' storm' : ''}">${c === rai ? '⚡ A storm rolls in… ' : '🎉 '}New friend: <b>${escHTML(c.name.jp)}</b> ${escHTML(c.name.en)}!</p>`).join('')}
-      <p class="next-line">${A.bossNow ? '<b class="boss-next">⚔ ボス · A boss is waiting in the next wave!</b><br>' : ''}つぎは Wave ${n + 1} · speed +${up}% · hearts +${hp}% · rare finds +1%</p>
-      <div class="panel-nav"><span class="lc-leave"><button class="btn secondary sm" id="lcShop">Stop &amp; shop</button></span><button class="btn gold big" id="nextLvl" autofocus>${bi('すすむ','Continue')} →</button></div></div>`, 'clear');
-    $('#nextLvl').onclick = () => { run.enc = !A.bossNow && Math.random() < 0.22 ? [n] : []; maybeEncounter(n, () => { hideOverlay(); mode = 'playing'; beginLevel(n + 1); }); }; $('#lcShop').onclick = () => cashOut('shop'); });
+  const RAI = 'samurai_rai', raiP = 0.10 + 0.02*(n - 15);
+  if (n >= 15 && JV.characters.byId[RAI] && !PR.ownsChar(RAI) && Math.random() < raiP) { PR.grant('char', RAI, 'arcade'); PR.saveNow(); const rai = JV.characters.byId[RAI]; JV.bus.emit('character:earned', rai);
+    after(0.35, () => { strike(hero.x + 30, floorY - 4); after(0.12, () => strike(hero.x - 50, floorY - 4)); flash(); shake = Math.max(shake, 12); banner('らいがなかまに！', 'A storm rolls in… Rai the Storm Samurai joined you!', 'abil'); }); }
+  PR.checkAchievements();
+  /* run off to the right and come back in from the left on the next wave; now and then the road brings an encounter */
+  const go = () => { if (run !== r0 || run.over) return; beginLevel(n + 1, true, true); };
+  after(1.0, () => { if (run !== r0 || run.over) return; hero.rest = 'ready'; hero.dashTo(LW + 60, () => {
+    if (run !== r0 || run.over) return;
+    if (!A.bossNow && Math.random() < 0.15) { run.enc = [n]; mode = 'levelclear'; setDeck(false); maybeEncounter(n, () => { hideOverlay(); mode = 'playing'; go(); }); } else go(); }); });
 }
+/* a reward drops in as a treasure chest: it rattles, bursts open and shows what was inside — without stopping play */
+function chestPop(it, label){
+  if (!it) return; const host = $('#stage'); if (!host) return; $$('.chest-pop', host).forEach(o => o.classList.add('gone'));
+  const e = el('div', { class:'chest-pop r' + it.rarity }, `<div class="cp-box">${art('chest')}</div><div class="cp-item">${sparkArt('item:' + it.id)}<small>${escHTML(label)}</small><b>${escHTML(it.name.jp)}</b><span>${escHTML(it.name.short || it.name.en)} · ${stars(it.rarity)}</span></div>`);
+  host.appendChild(e); paintArts(e); sfx.chestShake(); after(0.3, () => sfx.chestShake()); after(0.6, () => sfx.chestShake());
+  after(0.9, () => { e.classList.add('open'); sfx.chestOpen(); const r = e.getBoundingClientRect(), sr = stage.getBoundingClientRect(), x = (r.left + r.width/2 - sr.left)/scale, y = (r.top + r.height*0.45 - sr.top)/scale;
+    ps.burst(x, y, 34, { cols:['#ffd24a','#ffffff','#fff3a8', it.rarity >= 5 ? '#ff8ad0' : '#9fe4ff'], s0:90, s1:320, up:120, ttl:1.2, shape:'star' }); ps.ring(x, y, '#ffe08a', 120); if (it.rarity >= 4) sfx.unlock(it.rarity); });
+  after(4.2, () => e.classList.add('gone'));
+}
+G._chest = chestPop;
 /* out of hearts: the arcade run ends, everything earned is kept */
 function arcadeOver(){
   if (!run || run.over) return; run.over = true; mode = 'over'; clearPrompt(); setDeck(false); $('#missFlash').classList.remove('show'); cancelSpecial();
@@ -860,22 +901,25 @@ function startRun(o){
   const st = PR.settings(), pack = st.wordsrc === 'pack' ? JV.packs.byId[st.pack] : null, src = pack ? { type:'custom', name:pack.en, entries:JV.packs.entries(pack) } : JV.vocab.gameSource(), custom = src.type === 'custom';
   let pool = custom ? src.entries : JV.VERBS.filter(v => st.groups.includes(v.g)); if (!pool.length) pool = JV.VERBS;
   run = { arcade:o.arcade ? { scene:o.arcade, speedMul:1, heartP:0.03, rareAdd:0, nextBoss:randInt(4,5), bossNow:false, bosses:0 } : null, pack:pack ? pack.id : null, label:pack ? pack.label : 'word', scenes:pickScenes(), alt:Array.from({ length:10 }, () => Math.random() < 0.5), found:0, level:1, score:0, coins:0, combo:0, bestCombo:0, correct:0, misses:0, wrong:0, diff:st.difficulty, mode:st.mode, custom, pool, forms:custom ? ['dict'] : st.forms.slice(), listName:src.name,
-          lives:null, enc:o.arcade ? [] : pickEnc(), encSeen:[], bossDef:rand(BOSSES), correctLevel:0, levelClean:true, over:false, paused:false, pendingMiss:false, cur:null, romajiWarned:false, t0:Date.now() };
+          lives:null, enc:o.arcade ? [] : pickEnc(), encSeen:[], bossDef:rand(BOSSES), correctLevel:0, levelClean:true, over:false, paused:false, pendingMiss:false, cur:null, romajiWarned:false, spCharge:0, flairIn:randInt(8, 20), t0:Date.now() };
   PR.bump('runs'); if (custom && !pack) PR.bump('customRuns');
   if (JV.kb && JV.kb.touch() && window.innerWidth < 820 && !$('#gameCard').classList.contains('theatre')) { autoTh = true; setTheatre(true); }
   hideOverlay(); hud.classList.remove('hidden'); deck.classList.remove('idle'); mode = 'playing'; JV.bus.emit('game:state', { running:true });
   input.placeholder = run.mode === 'meaning' ? 'Type the English meaning…' : 'かな・漢字・romaji…';
   sfx.start(); beginLevel(1);
 }
-function beginLevel(n, again){
+function beginLevel(n, again, flow){
   cancelSpecial(); run.level = n; run.correctLevel = 0; run.gen = (run.gen||0) + 1; run.keepUsed = false; run.levelXp = 0; run.fb = null; hero.flip = false; hero.lift = 0; if ((n === 1 && !again) || run.lives == null) run.lives = maxLives();
   if (PR.hasTrait('ki')) run.ki = Math.max(run.ki||0, 0.3); run.queue = buildQueue(); run.qIndex = 0; run.levelClean = true; run.levelCoins = 0; run.levelStart = T;
   run.heartSlot = randInt(0, NEED-1); run.heartUsed = false; run.romajiWarned = false; run.pendingMiss = false; run.paused = false;
-  setBg(n); clearPrompt(); ps.clear(); belt = sceneOf(n).belt && JV.sushi ? new JV.sushi.Belt(LW) : null; if (!run.arcade) { PR.max('maxLevel', n); if (run.diff === 'hard' || run.diff === 'extreme') PR.max('hardLevel', n); }
+  setBg(n); clearPrompt(); if (!flow) ps.clear(); belt = sceneOf(n).belt && JV.sushi ? new JV.sushi.Belt(LW) : null; if (!run.arcade) { PR.max('maxLevel', n); if (run.diff === 'hard' || run.diff === 'extreme') PR.max('hardLevel', n); }
   const lv = sceneOf(n); $('#levelBtn').dataset.n = n; $('#levelBtn').innerHTML = `<small>${run.arcade ? 'WAVE' : 'LEVEL'} ${n}${isAlt(n) ? ' · ' + lv.altTime[0] : ''}</small><ruby>${lv.name}<rt>${lv.reading}</rt></ruby>`;
   hero.rest = 'ready'; hero.x = -40; hero.y = floorY; hero.vis = true; hero.state = 'walkto'; hero.toX = startX(); hero.t0 = T; hero.then = () => { if (mode === 'playing' && !run.cur && !run.paused) spawnPrompt(); }; hero.next = 'ready';
-  boss = null;
-  if (bossLvl()) { const B = run.bossDef || (run.bossDef = BOSSES[0]); boss = new Actor(B.char, B.lo, { x:LW+60, y:floorY, flip:true, size:B.size }); boss.aura = B.aura; boss.rest = 'ready'; run.skillT = 0; run.skillNext = 5; after(1.3, () => { if (run && bossLvl() && !run.over) banner(B.jp, B.tip, 'abil'); }); run.bossT = 0; run.bossNext = 2.5; run.bossX = 0.9; boss.set('walkto'); boss.toX = bossXpx(); boss.state = 'walkto'; boss.next = 'ready'; }
+  boss = null; run.bossPowered = false;
+  if (bossLvl()) { const B = run.bossDef || (run.bossDef = BOSSES[0]); if (run.arcade) run.bossPowered = markBossSeen(B) > 0;
+    boss = new Actor(B.char, B.lo, { x:LW+60, y:floorY, flip:true, size:B.size }); boss.aura = B.aura; boss.rest = 'ready'; run.skillT = 0; run.skillNext = 5; sfx.bossIn();
+    const tip = (SKILLS[B.skill] || {}).tip || '', tip2 = run.bossPowered && B.skill2 ? (SKILLS[B.skill2] || {}).tip : '';
+    after(1.3, () => { if (run && bossLvl() && !run.over) banner(B.jp + (run.bossPowered ? ' ＋' : ''), tip + (tip2 ? ' · NEW: ' + tip2.toLowerCase() : ''), 'abil'); }); run.bossT = 0; run.bossNext = 2.5; run.bossX = 0.9; boss.set('walkto'); boss.toX = bossXpx(); boss.state = 'walkto'; boss.next = 'ready'; }
   spawnPet(); updateHUD(); setDeck(true); input.value = ''; input.focus();
   ps.text(LW/2, 150, bossLvl() ? 'BOSS BATTLE!' : (run.arcade ? 'WAVE ' : 'LEVEL ')+n, { scale:5, ttl:1.6, vy:-12, col:bossLvl()?'#ffd24a':'#ffffff' });
   PR.checkAchievements();
@@ -902,12 +946,12 @@ function makeCard(v, yOff, avoid){
 }
 function spawnPrompt(){
   clearPrompt(); if (mode !== 'playing' || run.paused || run.pendingMiss || run.over) return;
-  run.cur = makeCard(run.queue[run.qIndex], 0);
+  run.cur = makeCard(run.queue[run.qIndex], 0); if (T < (run.hintUntil||0)) addHint(run.cur);
   if (run.fireNext) { run.fireNext = false; const c0 = run.cur; after(0.75, () => launchFireball(c0)); }
   /* the boss sometimes throws two words at once: answer them in either order */
   const bk = boss && run.bossDef ? run.bossDef.id : '';
-  if (bk === 'ninja' && Math.random() < 0.45) { const c = run.cur; c.speed *= 1.38; c.fast = true; c.el.classList.add('fast'); ps.text(c.x + c.w/2, 96, 'FAST! x2', { scale:3, col:'#c9a6ff', ttl:1.1 }); }
-  if (boss && bossLvl() && run.correctLevel >= 1 && run.correctLevel < NEED-1 && Math.random() < (bk === 'shogun' ? 0.38 : bk === 'kyubi' ? 0.2 : 0)) {
+  if (bossHas('fast') && Math.random() < 0.45) { const c = run.cur; c.speed *= 1.38; c.fast = true; c.el.classList.add('fast'); ps.text(c.x + c.w/2, 96, 'FAST! x2', { scale:3, col:'#c9a6ff', ttl:1.1 }); }
+  if (boss && bossLvl() && run.correctLevel >= 1 && run.correctLevel < NEED-1 && Math.random() < (bossHas('double') ? 0.38 : bk === 'kyubi' ? 0.2 : 0)) {
     const others = run.pool.filter(v => v !== run.cur.v);
     if (others.length) { run.cur2 = makeCard(rand(others), 70, run.cur); run.cur2.speed *= 0.92; boss.set('slash', { next:'ready' }); sfx.boss(); ps.text(LW/2, 118, 'DOUBLE!', { scale:4, col:'#ffd24a', ttl:1.1 }); }
   }
@@ -930,7 +974,7 @@ function stepGame(dt){
   if (!c || run.pendingMiss) return;
   let anyDanger = false;
   for (const k of [run.cur, run.cur2]) { if (!k) continue;
-    const sm = T < (run.freezeUntil||0) ? 0 : T < (run.slowUntil||0) ? 0.45 : 1; k.age += dt*sm; k.el.classList.toggle('slowed', sm < 1);
+    const sm = T < (run.freezeUntil||0) ? 0 : (T < (run.slowUntil||0) ? 0.45 : 1)*(T < (run.gustUntil||0) ? 2.2 : 1); k.age += dt*sm; k.el.classList.toggle('slowed', sm < 1);
     if (k.belt) { k.x -= k.speed*beltK()*dt*sm; k.el.style.transform = `translate(${k.x}px, ${k.y}px)`; const edge = k.x + k.w/2, dz = edge < JV.sushi.B.hatch + 240; k.el.classList.toggle('danger', dz); anyDanger = anyDanger || dz; if (edge < JV.sushi.B.hatch - 10) { if (belt) belt.lose(k); miss(k); return; } continue; }
     k.y += k.speed*dt*sm; k.el.style.transform = `translateY(${k.y}px)`;
     const floor = LH - k.el.offsetHeight - 16, danger = k.y > floor - 110; k.el.classList.toggle('danger', danger); anyDanger = anyDanger || danger;
@@ -950,19 +994,29 @@ function submit(){
   wrong(run.cur);
 }
 function wrong(c){
-  c.tries++; run.wrong++; run.levelClean = false;
+  c.tries++; run.wrong++; run.levelClean = false; spLose();
   if (run.combo > 1 && !run.keepUsed && PR.hasTrait('keep')) { run.keepUsed = true; c.kept = true; ps.text(c.x + c.w/2, clamp(c.y - 8, 40, LH-120), 'STREAK KEPT', { scale:3, col:'#9fe4ff', ttl:1.3 }); } else { run.combo = 0; c.kept = false; }
   PR.bump('wrong'); sfx.wrong();
   input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake'); input.value = ''; input.focus();
   feedback('✕ もういちど！ Try again', 'bad'); updateHUD();
 }
-function correct(c, romaji, burn){
-  const pts = burn ? 5 : points(c), first = !burn && c.tries === 0, mult = DIFF[run.diff].mult;
-  run.score += pts; run.correct++; run.correctLevel++; run.qIndex++; run.combo = burn ? run.combo : (first || c.kept) ? run.combo+1 : 1; run.bestCombo = Math.max(run.bestCombo, run.combo);
+const autoSp = () => !!(JV.kb && JV.kb.touch());
+const spAt = () => specialOf(hero.sprite.charId).at;
+function spLose(){ if (run && (run.spCharge||0) < spAt()) run.spCharge = 0; }
+/* Shift (or the meter button) lets a saved special loose: the traveler answers the word on screen with their signature move */
+function fireSpecial(){
+  if (!run || run.over || run.paused || mode !== 'playing' || run.pendingMiss || SP || !run.cur || hero.state === 'walkto' || hero.state === 'dash') return false;
+  if ((run.spCharge||0) < spAt()) { ps.text(hero.x, hero.y - 160, 'NOT CHARGED YET', { scale:3, col:'#ffe08a', ttl:1 }); sfx.deny(); return false; }
+  if (run.cur2) correct(run.cur2, false, true); if (run.cur) correct(run.cur, false, false, true); return true;
+}
+G._t2 = { fireSpecial, sp:() => run && run.spCharge };
+function correct(c, romaji, burn, viaSp){
+  const pts = burn ? 5 : points(c), first = !burn && !viaSp && c.tries === 0, mult = coinMult();
+  run.score += pts; run.correct++; run.correctLevel++; run.qIndex++; run.combo = burn ? run.combo : (first || c.kept || viaSp) ? run.combo+1 : 1; run.bestCombo = Math.max(run.bestCombo, run.combo);
   const comboBonus = run.combo >= 20 ? 5 : run.combo >= 10 ? 3 : run.combo >= 5 ? 2 : run.combo >= 3 ? 1 : 0, kana = run.mode === 'recall' && !romaji && !burn;
   let coins = Math.round((Math.max(1, Math.ceil(pts/2)) + comboBonus + (first ? (PR.hasTrait('coin') ? 2 : 1) : 0) + (kana?1:0)) * mult * (c.fast ? 2 : 1));
-  if (!burn) PR.bump('correct'); if (first) PR.bump('firstTry'); if (kana) PR.bump('kanaAnswers'); if (run.mode === 'meaning' && !burn) PR.bump('j2eCorrect'); if (c.age < 2 && !burn) PR.bump('fastAnswers'); PR.max('bestCombo', run.bestCombo);
-  const tier = burn ? 0 : PR.recordMastery(c.v, c.field, first);
+  if (!burn && !viaSp) PR.bump('correct'); if (first) PR.bump('firstTry'); if (kana) PR.bump('kanaAnswers'); if (run.mode === 'meaning' && !burn) PR.bump('j2eCorrect'); if (c.age < 2 && !burn) PR.bump('fastAnswers'); PR.max('bestCombo', run.bestCombo);
+  const tier = burn || viaSp ? 0 : PR.recordMastery(c.v, c.field, first);
   if (tier) { const b = [0,15,30,60][tier]; coins += b; sfx.mastery(); ps.text(c.x + c.w/2, c.y - 6, ['','BRONZE!','SILVER!','GOLD MASTERY!'][tier], { scale:3, col:['','#e8a05a','#dfe7ee','#ffd24a'][tier], ttl:1.5 }); JV.bus.emit('progress:changed', {}); }
   if (romaji && !run.romajiWarned) { run.romajiWarned = true; JV.toast('Romaji accepted — try kana next time for a bonus 小判!'); }
   /* juice */
@@ -974,17 +1028,24 @@ function correct(c, romaji, burn){
   if (run.combo >= 3) ps.text(cx, cy-64, 'COMBO x'+run.combo, { scale:run.combo >= 10 ? 4 : 3, col:run.combo >= 20 ? '#ff8ad0' : run.combo >= 10 ? '#ffb347' : '#ffe08a', ttl:1.1 });
   if ([5,10,20,30,50].includes(run.combo)) { sfx.combo(Math.min(4, run.combo/10|0)); shake = Math.max(shake, 6); ps.confetti(hero.x, hero.y-60, 18); }
   if (c.heart) { run.heartUsed = true; const old = run.lives; run.lives = Math.min(3, run.lives+1); if (run.lives > old) { sfx.heart(); ps.text(cx, cy-90, '$ +1', { scale:4, col:'#ff6b81' }); } }
+  if (run.coinRain > 0 && !burn) { run.coinRain--; coins *= 2; ps.text(cx, cy - 120, '×2 小判', { scale:3, col:'#ffd24a', ttl:1 }); }
   payCoins(coins, cx, cy);
   feedback(`✓ ${run.mode === 'meaning' ? escHTML(c.v.meaning) : L.displayAnswerHTML(c.v, c.field)}`, 'good');
   const done = run.correctLevel >= NEED;
   if (boss) { run.bossX = Math.min(1, run.bossX + 0.1); }
   hero.rest = 'idle'; if (SP) endSpecial();
-  const tgt = done && boss ? boss.x - 70 : heroXFor(run.correctLevel), sd = specialOf(hero.sprite.charId), spOn = !burn && run.combo > 0 && run.combo % sd.at === 0;
+  const tgt = done && boss ? boss.x - 70 : heroXFor(run.correctLevel), sd = specialOf(hero.sprite.charId), wasFull = (run.spCharge||0) >= sd.at;
+  /* the streak special charges with answers in a row. On a phone it goes off the moment it is full; on a keyboard it is saved for Shift. */
+  if (!burn && !viaSp) run.spCharge = wasFull ? sd.at : (first || c.kept) ? Math.min(sd.at, (run.spCharge||0) + 1) : 1;
+  const spOn = !!viaSp || (!burn && autoSp() && run.spCharge >= sd.at); if (spOn) run.spCharge = 0;
+  else if (!wasFull && run.spCharge >= sd.at) { sfx.ready(); ps.text(hero.x, hero.y - 170, 'SPECIAL READY · SHIFT', { scale:3, col:'#fff3a8', ttl:1.5 }); }
+  /* every 8–20 answers the traveler shows off a little on the way to the next spot */
+  let flair = null; if (!burn && !spOn) { run.flairIn = (run.flairIn == null ? randInt(8, 20) : run.flairIn) - 1; if (run.flairIn <= 0) { run.flairIn = randInt(8, 20); flair = rand(['flip','twirl']); } }
   const landed = () => {
     if (boss) { sfx.boss(); shake = Math.max(shake, 7); ps.burst(boss.x-10, boss.y-60, 12, { cols:['#ffd24a','#ffffff'], shape:'star' }); boss.set('hurt', { next:'ready' }); boss.x = Math.min(LW-90, boss.x + 26); }
     if (done) { bossLvl() && !run.arcade ? finish(true) : levelClear(); }
   };
-  if (spOn) startSpecial(hero.x, tgt, landed); else if (!burn && hero.sprite.charId === 'ninja') startSpecial(hero.x, tgt, landed, run.combo % 2 ? 'roll' : 'kick'); else hero.dashTo(tgt, landed);
+  if (spOn) startSpecial(hero.x, tgt, landed); else if (flair) startSpecial(hero.x, tgt, landed, flair); else if (!burn && hero.sprite.charId === 'ninja') startSpecial(hero.x, tgt, landed, run.combo % 2 ? 'roll' : 'kick'); else hero.dashTo(tgt, landed);
   if (!burn) { onCorrectExtras(c, first, tier, cx, cy); gainXp(first ? 3 : 1); }
   updateHUD();
   const r0 = run, g0 = run.gen; if (!done) after(spOn ? specialDur(sd)*0.8 : 0.33, () => { if (mode === 'playing' && run === r0 && run.gen === g0 && !run.cur && !run.pendingMiss && !run.paused) spawnPrompt(); });
@@ -994,7 +1055,7 @@ function payCoins(n, x, y){ if (!n) return; run.coins += n; run.levelCoins += n;
 function sliceCard(e){ const a = e, b = e.cloneNode(true); a.classList.add('cut','cut-a'); b.classList.add('cut','cut-b'); b.style.transform = a.style.transform; a.style.setProperty('--y', a.style.transform); promptLayer.appendChild(b); const y = a.style.transform; [a,b].forEach(n => { n.style.setProperty('--ty', y.replace('translateY(','').replace(')','')); after(0.52, () => n.remove()); }); }
 function miss(c){
   if (run.pendingMiss) return; run.pendingMiss = true; run.cur = null; run.cur2 = null; promptLayer.innerHTML = ''; if (c.heart) run.heartUsed = true;
-  if (run.omamori) { run.omamori = 0; JV.toast('おまもり！ Your charm absorbed that miss.'); } else if (!run.guardUsed && run.diff !== 'extreme' && PR.hasTrait('guard')) { run.guardUsed = true; JV.toast('ねばり！ Second Wind — that miss cost no heart.'); } else run.lives = Math.max(0, run.lives - (run.diff === 'easy' ? 0.5 : 1)); run.misses++; run.combo = 0; run.levelClean = false; PR.bump('misses'); PR.recordMiss(c.v, c.field);
+  if (run.wards > 0) { run.wards--; JV.toast(`まもりふだ！ The ward took that miss.${run.wards ? ' One more left.' : ''}`); } else if (run.omamori) { run.omamori = 0; JV.toast('おまもり！ Your charm absorbed that miss.'); } else if (!run.guardUsed && run.diff !== 'extreme' && PR.hasTrait('guard')) { run.guardUsed = true; JV.toast('ねばり！ Second Wind — that miss cost no heart.'); } else run.lives = Math.max(0, run.lives - (run.diff === 'easy' ? 0.5 : 1)); run.misses++; run.combo = 0; run.levelClean = false; spLose(); PR.bump('misses'); PR.recordMiss(c.v, c.field);
   if (SP) endSpecial(); sfx.miss(); shake = 9; hero.rest = 'sad'; hero.set('hurt', { next:'sad' }); ps.dust(c.x + c.w/2, LH-20, 10, '#d9cdb6'); updateHUD(); setDeck(false);
   const mf = $('#missFlash');
   mf.innerHTML = `<div class="mf-label">${run.mode === 'meaning' ? '日本語 → English' : 'English → 日本語'}</div><div class="mf-jp jp">${jpHTML(c.v, c.field)}</div><div class="mf-en">${escHTML(c.v.meaning)}</div><div class="mf-form">${escHTML(formChip(c.field)[0])}</div>`;
@@ -1013,10 +1074,11 @@ function updateHUD(){
   const cb = $('#hudCombo'); cb.textContent = run.combo >= 2 ? `れんぞく ×${run.combo}` : ''; cb.className = 'hud-combo ' + (run.combo >= 20 ? 't3' : run.combo >= 10 ? 't2' : run.combo >= 5 ? 't1' : '');
   $('#hudPips').innerHTML = Array.from({ length:NEED }, (_,i) => `<i class="${i < run.correctLevel ? 'on' : ''}"></i>`).join('');
   $('#btnFuri').classList.toggle('on', PR.settings().script === 'furigana'); updateKi();
+  const at = spAt(), ch = Math.min(at, run.spCharge||0), sb = $('#btnSp'); if (sb) { $('#spPips').innerHTML = Array.from({ length:at }, (_, i) => `<i class="${i < ch ? 'on' : ''}"></i>`).join(''); sb.classList.toggle('full', ch >= at && !autoSp()); sb.classList.toggle('auto', autoSp()); }
 }
 function levelClear(){
   if (run.arcade) return arcadeClear();
-  mode = 'levelclear'; clearPrompt(); setDeck(false); const n = run.level, mult = DIFF[run.diff].mult, flawless = run.levelClean;
+  mode = 'levelclear'; clearPrompt(); setDeck(false); const n = run.level, mult = coinMult(), flawless = run.levelClean;
   const bonus = Math.round((20 + 10*n) * mult), fb = flawless ? Math.round(40*mult) : 0; PR.bump('levelsCleared'); if (flawless) PR.bump('flawlessLevels');
   const healed = run.lives < maxLives(); if (healed) { run.lives = Math.min(maxLives(), run.lives + 1); updateHUD(); }   /* at most one heart comes back after a level */
   PR.earn(bonus + fb, 'level'); run.coins += bonus + fb; gainXp(10); sfx.levelClear(); hero.rest = 'cheer'; hero.set('cheer'); ps.confetti(hero.x, hero.y-70, 46); ps.confetti(LW*0.5, 120, 30);
@@ -1033,7 +1095,7 @@ function levelClear(){
 function finish(won){
   if (run && run.arcade && !run.over) return arcadeOver();
   if (!run || run.over) return; run.over = true; mode = 'over'; clearPrompt(); setDeck(false); $('#missFlash').classList.remove('show');
-  const mult = DIFF[run.diff].mult; let bonus = 0, record = false;
+  const mult = coinMult(); let bonus = 0, record = false;
   let loot = null;
   if (won) { loot = { char:PR.unlockNextChar(), weapon:PR.rollLoot(['hand'], lootM()), gear:PR.rollLoot(['head','top','legs','back','fx'], lootM()), mount:PR.rollMount() }; PR.S.stats['won_'+run.diff] = 1; if (!run.misses && !run.wrong) PR.bump('flawlessWins'); bonus += Math.round(300*mult); PR.bump('wins'); PR.bump('bossWins'); if (run.diff !== 'easy') PR.bump('winsNormalPlus'); if (run.diff === 'hard' || run.diff === 'extreme') PR.bump('winsHardPlus'); if (run.diff === 'extreme') PR.bump('winsExtreme'); if (run.custom && !run.pack) PR.bump('customWins'); }
   if (run.score > PR.stat('bestScore') && run.score >= 50) { record = PR.stat('bestScore') > 0; if (record) bonus += 100; } PR.max('bestScore', Math.round(run.score));
@@ -1078,35 +1140,94 @@ function levelInfo(){ if (!run) return; const lv = sceneOf(run.level), was = run
 /* ================= abilities: correct answers charge a special move ================= */
 /* ================= the boss at the end of the road: one of four, each with its own trick ================= */
 const BOSSES = G.BOSSES = [
-  { id:'shogun', char:'samurai_sumi', lo:{ head:'kabuto', top:'shogun', hand:'naginata', legs:'suneate' }, aura:'inazuma', size:1.22, jp:'こがねのしょうぐん', en:'the Golden Shogun', tip:'Throws two words at once' },
-  { id:'oni',    char:'oni',   lo:{ hand:'kanabo' },      aura:'hinoko',  size:1.3,  jp:'あかおに',         en:'the Red Oni',          tip:'Stomps — words lurch downward' },
-  { id:'kyubi',  char:'kyubi', lo:{},                     aura:'foxfire', size:1.2,  jp:'きゅうびのきつね', en:'the Nine-Tailed Fox',  tip:'Hides words behind fox fire' },
-  { id:'ninja',  char:'ninja', lo:{ head:'hachi_kuro' },  aura:'yami',    size:1.15, jp:'かげのにんじゃ',   en:'the Shadow Ninja',     tip:'Fast words pay double' }
+  { id:'shogun', char:'samurai_sumi', lo:{ head:'kabuto', top:'shogun', hand:'naginata', legs:'suneate' }, aura:'inazuma', size:1.22, jp:'こがねのしょうぐん', en:'the Golden Shogun', skill:'double', skill2:'quake' },
+  { id:'oni',    char:'oni',   lo:{ hand:'kanabo' },      aura:'hinoko',  size:1.3,  jp:'あかおに',         en:'the Red Oni',          skill:'stomp',  skill2:'gust' },
+  { id:'kyubi',  char:'kyubi', lo:{},                     aura:'foxfire', size:1.2,  jp:'きゅうびのきつね', en:'the Nine-Tailed Fox',  skill:'fog',    skill2:'mirror' },
+  { id:'ninja',  char:'ninja', lo:{ head:'hachi_kuro' },  aura:'yami',    size:1.15, jp:'かげのにんじゃ',   en:'the Shadow Ninja',     skill:'fast',   skill2:'vanish', also:['vanish'] }
 ];
+/* arcade only: sixteen more, so twenty in all. Each has a trick; once you have met one, it comes back with a second. */
+const ARC_BOSSES = [
+  { id:'ryujin',   char:'ryu',            lo:{},                                  aura:'sparkle',  size:1.35, jp:'あらしのりゅうじん', en:'the Storm Dragon',       skill:'gust',   skill2:'dusk' },
+  { id:'kappa',    char:'kappa',          lo:{ hand:'tsurizao' },                 aura:'shabon',   size:1.3,  jp:'かわのかっぱ',       en:'the River Kappa',        skill:'zigzag', skill2:'flicker' },
+  { id:'tanuki',   char:'tanuki',         lo:{ head:'kasa', hand:'chochin' },     aura:'leaves',   size:1.3,  jp:'ばけだぬき',         en:'the Trickster Tanuki',   skill:'vanish', skill2:'mirror' },
+  { id:'daruma',   char:'daruma',         lo:{},                                  aura:'hinoko',   size:1.4,  jp:'くろがねだるま',     en:'the Iron Daruma',        skill:'quake',  skill2:'stomp' },
+  { id:'tsuru',    char:'tsuru',          lo:{ head:'eboshi' },                   aura:'snow',     size:1.25, jp:'せんねんのつる',     en:'the Crane Sage',         skill:'gust',   skill2:'fog' },
+  { id:'fuji',     char:'fuji',           lo:{},                                  aura:'snow',     size:1.3,  jp:'やまのぬし',         en:'the Mountain Spirit',    skill:'quake',  skill2:'shrink' },
+  { id:'chochin',  char:'chochin',        lo:{},                                  aura:'hinoko',   size:1.35, jp:'ちょうちんおばけ',   en:'the Lantern Ghost',      skill:'flicker',skill2:'dusk' },
+  { id:'gin',      char:'samurai_gin',    lo:{ head:'jingasa', top:'yoroi', hand:'katana', legs:'suneate' }, aura:'spark', size:1.22, jp:'ぎんのろうにん', en:'the Silver Ronin', skill:'fast', skill2:'double' },
+  { id:'yukari',   char:'samurai_yukari', lo:{ head:'tsukikanmuri', top:'uchikake' }, aura:'petals', size:1.22, jp:'ふじのまじょ',       en:'the Wisteria Witch',     skill:'fog',    skill2:'wobble' },
+  { id:'kitsune',  char:'kitsune',        lo:{ head:'kitsunemen', hand:'wagasa' }, aura:'foxfire', size:1.3,  jp:'きつねのとうぞく',   en:'the Fox Bandit',         skill:'vanish', skill2:'fast' },
+  { id:'saru',     char:'saru',           lo:{ head:'oukan', hand:'bo' },         aura:'sparkle',  size:1.35, jp:'さるのおう',         en:'the Monkey King',        skill:'zigzag', skill2:'vanish' },
+  { id:'usagi',    char:'usagi',          lo:{ hand:'kozuchi' },                  aura:'sparkle',  size:1.35, jp:'つきのうさぎ',       en:'the Moon Rabbit',        skill:'wobble', skill2:'gust' },
+  { id:'neko',     char:'neko',           lo:{},                                  aura:'yami',     size:1.4,  jp:'ばけねこ',           en:'the Bakeneko',           skill:'dusk',   skill2:'mirror' },
+  { id:'beni',     char:'samurai_beni',   lo:{ head:'kabuto', top:'yoroi', hand:'naginata', legs:'suneate_aka' }, aura:'hinoko', size:1.22, jp:'くれないのたいしょう', en:'the Crimson General', skill:'double', skill2:'quake' },
+  { id:'kinoko',   char:'kinoko',         lo:{},                                  aura:'glow',     size:1.45, jp:'どくきのこ',         en:'the Poison Mushroom',    skill:'wobble', skill2:'fog' },
+  { id:'raiden',   char:'samurai_rai',    lo:{ head:'kabuto', top:'yoroi_kuro', hand:'raijin' }, aura:'inazuma', size:1.24, jp:'らいじんしょうぐん', en:'the Thunder Warlord', skill:'flicker', skill2:'fast' }
+];
+G.ARC_BOSSES = ARC_BOSSES;
+/* what each trick does: spawn tricks change how words arrive, timed tricks fire every few seconds */
+const SKILLS = {
+  double:  { tip:'Throws two words at once' },
+  fast:    { tip:'Some words fly fast — and pay double' },
+  stomp:   { tip:'Stomps — words lurch toward you', timed:true },
+  fog:     { tip:'Hides words behind fox fire', timed:true },
+  vanish:  { tip:'Makes words jump somewhere else', timed:true },
+  gust:    { tip:'Whips up a gale — words rush for a moment', timed:true },
+  zigzag:  { tip:'Sets words swaying side to side', timed:true },
+  flicker: { tip:'Makes words blink in and out', timed:true },
+  dusk:    { tip:'Dims the words', timed:true },
+  wobble:  { tip:'Makes words wobble', timed:true },
+  quake:   { tip:'Shakes the ground — everything jolts', timed:true },
+  mirror:  { tip:'Flips words back to front for a moment', timed:true },
+  shrink:  { tip:'Shrinks the words', timed:true }
+};
+/* the tricks of the boss in this fight: its first, its second once you have met it before, and any it always has */
+const bossSkills = () => { const B = run && run.bossDef; if (!B) return []; const out = [B.skill].concat(B.also || []); if (run.bossPowered && B.skill2) out.push(B.skill2); return [...new Set(out)]; };
+const bossHas = k => !!boss && bossLvl() && bossSkills().includes(k);
+/* arcade: the next boss is one you have met the fewest times, so nobody comes back until all twenty have been seen */
+function nextArcBoss(){ const all = BOSSES.concat(ARC_BOSSES), seen = PR.S.bossSeen || (PR.S.bossSeen = {}), low = Math.min(...all.map(b => seen[b.id] || 0));
+  const pick = rand(all.filter(b => (seen[b.id] || 0) === low && (!run || !run.bossDef || b.id !== run.bossDef.id || all.length === 1))) || rand(all); return pick; }
+function markBossSeen(B){ const seen = PR.S.bossSeen || (PR.S.bossSeen = {}); const before = seen[B.id] || 0; seen[B.id] = before + 1; PR.save(); return before; }
+const card = (q, cls, sec) => { const e2 = q.el; e2.classList.add(cls); after(sec, () => e2.classList.remove(cls)); };
 function bossSkill(dt){
   const B = run.bossDef, c = run.cur; if (!B || !boss || !c) return;
   run.skillT = (run.skillT||0) + dt; if (run.skillT < (run.skillNext||6)) return;
-  const cards = [run.cur, run.cur2].filter(Boolean), room = LH - 250;
-  if (B.id === 'oni') { if (c.y > room) return; boss.set('slash', { next:'ready' }); sfx.boss(); sfx.land(); shake = Math.max(shake, 12); cards.forEach(q => { if (q.belt) q.x -= 80; else q.y += 44; }); ps.dust(boss.x, boss.y, 16); ps.dust(hero.x, hero.y, 8); ps.text(LW/2, 118, 'STOMP!', { scale:4, col:'#ff8a6a', ttl:1.1 }); }
-  else if (B.id === 'kyubi') { const b = boss; b.set('cheer'); after(0.7, () => { if (boss === b && b.state === 'cheer') b.set('ready'); }); sfx.boss();
-    cards.forEach(q => { const e2 = q.el; e2.classList.add('veil'); after(1.5, () => e2.classList.remove('veil')); for (let i=0;i<12;i++) ps.add({ x:q.x + Math.random()*q.w, y:q.y + 20 + Math.random()*40, vy:-30-Math.random()*40, ttl:0.9, col:rand(['#7fd0ff','#bfe9ff','#ffffff']), shape:'star' }); });
-    ps.text(LW/2, 118, 'FOX FIRE!', { scale:4, col:'#9fe4ff', ttl:1.1 }); }
-  else if (B.id === 'ninja') { if (c.y < 30 || c.y > room) return; const nx = clamp(c.x + (Math.random() < 0.5 ? -1 : 1)*(120 + Math.random()*120), LW*0.22, Math.max(LW*0.22, LW - c.w - 20));
-    ps.dust(c.x + c.w/2, c.y + 30, 10, '#6a5a8a'); c.x = nx; if (!c.belt) c.el.style.left = nx + 'px'; ps.dust(nx + c.w/2, c.y + 30, 10, '#6a5a8a'); boss.set('slash', { next:'ready' }); sfx.dash(); ps.text(LW/2, 118, 'VANISH!', { scale:4, col:'#c9a6ff', ttl:1.1 }); }
+  const cards = [run.cur, run.cur2].filter(Boolean), room = LH - 250, timed = bossSkills().filter(k => SKILLS[k] && SKILLS[k].timed);
+  if (!timed.length) return; const k = rand(timed), say = (t, col) => ps.text(LW/2, 118, t, { scale:4, col, ttl:1.1 }), pose = st => { const b = boss; b.set(st, { next:'ready' }); };
+  if (k === 'stomp') { if (c.y > room) return; pose('slash'); sfx.boss(); sfx.land(); shake = Math.max(shake, 12); cards.forEach(q => { if (q.belt) q.x -= 80; else q.y += 44; }); ps.dust(boss.x, boss.y, 16); ps.dust(hero.x, hero.y, 8); say('STOMP!', '#ff8a6a'); }
+  else if (k === 'fog') { const b = boss; b.set('cheer'); after(0.7, () => { if (boss === b && b.state === 'cheer') b.set('ready'); }); sfx.boss();
+    cards.forEach(q => { card(q, 'veil', 1.5); for (let i=0;i<12;i++) ps.add({ x:q.x + Math.random()*q.w, y:q.y + 20 + Math.random()*40, vy:-30-Math.random()*40, ttl:0.9, col:rand(['#7fd0ff','#bfe9ff','#ffffff']), shape:'star' }); }); say('FOX FIRE!', '#9fe4ff'); }
+  else if (k === 'vanish') { if (c.y < 30 || c.y > room) return; const nx = clamp(c.x + (Math.random() < 0.5 ? -1 : 1)*(120 + Math.random()*120), LW*0.22, Math.max(LW*0.22, LW - c.w - 20));
+    ps.dust(c.x + c.w/2, c.y + 30, 10, '#6a5a8a'); c.x = nx; if (!c.belt) c.el.style.left = nx + 'px'; ps.dust(nx + c.w/2, c.y + 30, 10, '#6a5a8a'); pose('slash'); sfx.dash(); say('VANISH!', '#c9a6ff'); }
+  else if (k === 'gust') { run.gustUntil = T + 1.6; pose('slash'); sfx.whoosh(); for (let i = 0; i < 26; i++) ps.add({ x:LW + 10, y:60 + Math.random()*(LH - 160), vx:-500 - Math.random()*300, vy:(Math.random() - 0.5)*30, ttl:1.2, col:'#ffffff', alpha:0.7, size:rand([1,2]) }); say('GALE!', '#dff6ff'); }
+  else if (k === 'zigzag') { cards.forEach(q => card(q, 'zig', 3)); pose('cheer'); sfx.whoosh(); say('SWAY!', '#9ff0c0'); }
+  else if (k === 'flicker') { cards.forEach(q => card(q, 'flick', 2.6)); pose('appear'); sfx.boss(); say('BLINK!', '#fff3a8'); }
+  else if (k === 'dusk') { cards.forEach(q => card(q, 'dusk', 2.6)); pose('cheer'); sfx.boss(); say('DUSK!', '#b8a6ff'); }
+  else if (k === 'wobble') { cards.forEach(q => card(q, 'wob', 3)); pose('cheer'); sfx.whoosh(); say('WOBBLE!', '#ffb3c8'); }
+  else if (k === 'quake') { if (c.y > room) return; pose('slash'); sfx.boss(); sfx.land(); shake = Math.max(shake, 18); cards.forEach(q => { if (q.belt) q.x -= 40; else q.y += 22; card(q, 'jolt', 0.6); }); ps.dust(LW*0.3, floorY, 12); ps.dust(LW*0.7, floorY, 12); say('QUAKE!', '#ffb347'); }
+  else if (k === 'mirror') { cards.forEach(q => card(q, 'mirror', 1.6)); pose('appear'); sfx.boss(); say('MIRROR!', '#c9e4ff'); }
+  else if (k === 'shrink') { cards.forEach(q => card(q, 'tiny', 3)); pose('cheer'); sfx.boss(); say('SHRINK!', '#d6ffd9'); }
   else return;
-  run.skillT = 0; run.skillNext = 5 + Math.random()*4;
+  run.skillT = 0; run.skillNext = (run.bossPowered ? 4 : 5) + Math.random()*4;
 }
 const ABIL = G.ABILITIES = {
   kiai:     { jp:'きあい', en:'Focus', desc:'Words fall at half speed for 6 seconds.', need:null },
   tokitome: { jp:'ときとめ', en:'Time Stop', desc:'Freezes every falling word for 5 seconds.', need:'irr', needText:'master the Irregular verbs' },
   iyashi:   { jp:'いやしのかぜ', en:'Healing Wind', desc:'Restores one heart (or 50 小判 at full health).', need:'2', needText:'master the Ichidan verbs' },
-  issen:    { jp:'いっせん', en:'Lightning Slash', desc:'Cuts down every word on screen for you. A power of the Thunder Blade.', need:null, weapon:'raijin', needText:'wield the Thunder Blade (らいじんとう)' }
+  issen:    { jp:'いっせん', en:'Lightning Slash', desc:'Cuts down every word on screen for you. A power of the Thunder Blade.', need:null, weapon:'raijin', needText:'wield the Thunder Blade (らいじんとう)' },
+  oikaze:   { jp:'おいかぜ', en:'Tailwind', desc:'Blows every word back to where it started, fresh and full of points.', stat:['arcadeBest', 5], needText:'reach Arcade wave 5' },
+  mamori:   { jp:'まもりふだ', en:'Warding Charm', desc:'Your next two misses cost no hearts.', stat:['wins', 1], needText:'finish a journey' },
+  koban:    { jp:'こばんのあめ', en:'Coin Rain', desc:'Your next 6 answers pay double 小判.', stat:['correct', 500], needText:'answer 500 words correctly' },
+  mikiwame: { jp:'みきわめ', en:'Insight', desc:'Shows the first letter of every answer for 8 seconds.', stat:['bestCombo', 25], needText:'reach a 25-answer combo' }
 };
-const abilOpen = id => { const a = ABIL[id]; return a.weapon ? PR.equipped('hand') === a.weapon : (!a.need || PR.catMastered(a.need)); };
+const abilOpen = id => { const a = ABIL[id]; return a.weapon ? PR.equipped('hand') === a.weapon : a.stat ? PR.stat(a.stat[0]) >= a.stat[1] : (!a.need || PR.catMastered(a.need)); };
+/* Insight: the first letter of the answer, shown on the card */
+const hintOf = c => { const v = c.v; if (run.mode === 'meaning') return String(v.meaning || '').replace(/^(to|a|an|the)\s+/i, '').charAt(0); return Array.from(String((c.field === 'dict' ? v.kana : v[c.field]) || v.kana || ''))[0] || ''; };
+function addHint(c){ if (!c || !c.el || c.el.querySelector('.p-hint')) return; const h = hintOf(c); if (h) c.el.insertAdjacentHTML('beforeend', `<span class="p-hint">${escHTML(h)}…</span>`); }
 const curAbil = () => { const a = PR.settings().ability; return ABIL[a] && abilOpen(a) ? a : 'kiai'; };
 function updateKi(){ const b = $('#kiBar i'), btn = $('#btnKi'); if (!run || !b) return; const full = (run.ki||0) >= 1; b.style.width = Math.round(Math.min(1, run.ki||0)*100)+'%'; btn.classList.toggle('full', full); btn.disabled = !full;
   if (JV.kb) JV.kb.sync(run.mode);
-  $('#kiName').textContent = ABIL[curAbil()].jp; $('#btnDir').textContent = run.mode === 'recall' ? 'EN→日' : '日→EN'; $('#hudCharm').classList.toggle('hidden', !run.omamori); }
+  $('#kiName').textContent = ABIL[curAbil()].jp; $('#btnDir').textContent = run.mode === 'recall' ? 'EN→日' : '日→EN'; $('#hudCharm').classList.toggle('hidden', !run.omamori && !(run.wards > 0)); }
 function banner(jp, en, cls=''){ const b = $('#bigBanner'); b.innerHTML = `<b>${jp}</b><small>${en}</small>`; b.className = 'big-banner ' + cls; void b.offsetWidth; b.classList.add('show'); }
 function flash(){ if (PR.settings().reduceMotion) return; const f = $('#stageFlash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
 function fireAbility(){
@@ -1116,6 +1237,11 @@ function fireAbility(){
   else if (id === 'tokitome') { run.freezeUntil = T + 5; for (let i=0;i<40;i++) ps.add({ x:Math.random()*LW, y:Math.random()*LH*0.8, ttl:1.2, col:'#bfe9ff', shape:'star', size:1, fadeIn:0.2 }); }
   else if (id === 'iyashi') { const max = run.diff === 'extreme' ? 1 : 3; if (run.lives < max) { run.lives = Math.min(max, run.lives+1); sfx.heart(); } else payCoins(50, hero.x, hero.y-80);
     for (let i=0;i<24;i++) ps.add({ x:hero.x+(Math.random()-0.5)*130, y:hero.y-Math.random()*40, vy:-60-Math.random()*40, ttl:1.2, col:rand(['#8ff0a4','#d6ffd9','#ffffff']), shape:'heart' }); }
+  else if (id === 'oikaze') { sfx.whoosh(); [run.cur, run.cur2].forEach(q => { if (!q) return; q.age = 0; if (q.belt) q.x = Math.max(q.x, LW - q.w*0.55); else q.y = Math.min(q.y, 6); });
+    for (let i = 0; i < 40; i++) ps.add({ x:-10, y:40 + Math.random()*(LH - 140), vx:520 + Math.random()*300, vy:-60 - Math.random()*80, ttl:1.1, col:rand(['#ffffff','#dff6ff','#bff0c8']), alpha:0.8, size:rand([1,2]) }); }
+  else if (id === 'mamori') { run.wards = 2; for (let i = 0; i < 18; i++) ps.add({ x:hero.x + (Math.random() - 0.5)*90, y:hero.y - 40 - Math.random()*90, vy:-30, ttl:1.1, col:rand(['#ffffff','#ff6b81','#ffe08a']), shape:'star', size:1 }); }
+  else if (id === 'koban') { run.coinRain = 6; for (let i = 0; i < 30; i++) ps.add({ x:Math.random()*LW, y:-10 - Math.random()*80, vy:160 + Math.random()*120, g:200, ttl:1.6, col:'#ffd24a', shape:'coin', size:2 }); sfx.coin(); }
+  else if (id === 'mikiwame') { run.hintUntil = T + 8; [run.cur, run.cur2].forEach(addHint); ps.ring(hero.x, hero.y - 70, '#9fe4ff', 160); }
   else if (id === 'issen') { flash(); [run.cur, run.cur2].forEach(q => { if (q) strike(q.x + q.w/2, q.y + 30); }); for (let i=0;i<10;i++) ps.add({ x:Math.random()*LW, y:Math.random()*LH*0.6, ttl:0.25, col:'#fff7a8', shape:'bolt', fade:false, delay:i*0.03 });
     const second = run.cur2; if (second) correct(second, false); if (run.cur && run.correctLevel < NEED && mode === 'playing') correct(run.cur, false); }
   updateHUD();
@@ -1252,8 +1378,8 @@ function iconArt(c, id){
   }
   const tmp = document.createElement('canvas'); tmp.width = PX.FW; tmp.height = PX.FH; g.toCanvas(tmp); c.drawImage(tmp, 0, 0);
 }
-function paintArts(){
-  $$('canvas[data-art]', overlay).forEach(cv => { const i = cv.dataset.art.indexOf(':'), kind = i < 0 ? cv.dataset.art : cv.dataset.art.slice(0, i), id = cv.dataset.art.slice(i+1), c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, 96, 96);
+function paintArts(root){
+  $$('canvas[data-art]', root || overlay).forEach(cv => { const i = cv.dataset.art.indexOf(':'), kind = i < 0 ? cv.dataset.art : cv.dataset.art.slice(0, i), id = cv.dataset.art.slice(i+1), c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, 96, 96);
     const P = AN.pose('idle', 0.2, 1.37, 0, 'walk'); P.by = 0; P.eyes = 'happy'; P.mouth = 'open'; P.aL = -2.4; P.aR = 2.4; P.item = 0.3; P.oy = 0;
     const blit = (sp, dy) => { const img = sp.draw(P), mt = sp.mount(P); if (mt) { c.drawImage(mt.canvas, 0, 4); c.drawImage(img, 0, 4 - mt.lift); } else c.drawImage(img, 11, 20 - dy, 74, 74, 0, 0, 96, 96); };   /* zoom in on the figure */
     try {
@@ -1267,7 +1393,7 @@ function encEnd(e, r, go, extra=''){
   showOverlay(`<div class="panel enc reward-panel"><div class="eyebrow">${e.jp}</div>${r.art ? sparkArt(r.art) : ''}<h3 class="rw-title">${r.title}</h3>${r.sub ? `<p class="rw-sub">${r.sub}</p>` : ''}${extra}
     <div class="panel-nav"><span></span><button class="btn gold big" id="encOn" type="button" autofocus>${bi('すすむ','Travel on')} →</button></div></div>`, 'dim'); $('#encOn').onclick = go; }
 function encReward(e, go){
-  sfx.unlock(3); const mult = DIFF[run.diff].mult, nm = it => `${escHTML(it.name.jp)} <small>${escHTML(it.name.en)}</small>`;
+  sfx.unlock(3); const mult = coinMult(), nm = it => `${escHTML(it.name.jp)} <small>${escHTML(it.name.en)}</small>`;
   const shopPool = (lo, hi) => JV.items.list.filter(i => !i.secret && !i.free && !i.dropOnly && i.slot !== 'mount' && i.rarity >= lo && i.rarity <= hi && !PR.ownsItem(i.id));
   if (e.id === 'chest') { const n = Math.round((80 + 20*run.level)*mult); PR.earn(n, 'chest'); run.coins += n; return encEnd(e, { art:'koban', title:`<i class="koban"></i>${n} 小判`, sub:'The chest was full of koban!' }, go); }
   if (e.id === 'traveler') { const left = PETS.filter(p => !PR.S.pets[p.id]);
@@ -1324,7 +1450,7 @@ function ambientAll(dt){
 }
 /* ================= weapon talents: every third correct answer in a row ================= */
 function weaponPerk(p, cx, cy){
-  const n = Array.isArray(p.coins) ? randInt(p.coins[0], p.coins[1]) : p.coins, hx = hero.x, hy = hero.y - 60, r0 = run;
+  const n = econ(Array.isArray(p.coins) ? randInt(p.coins[0], p.coins[1]) : p.coins), hx = hero.x, hy = hero.y - 60, r0 = run;
   const A = o => ps.add(o), R = (a, b) => a + Math.random()*(b-a), many = (k, f) => { for (let i=0;i<k;i++) f(i); };
   after(0.2, () => { if (run !== r0 || run.over) return; payCoins(n, cx, cy - 20); ps.text(cx, cy - 96, p.en.toUpperCase() + ' +' + n, { scale:4, col:'#ffe08a', ttl:1.5 }); ps.ring(cx, cy, '#fff7c2', 84); ps.ring(hero.x, hero.y - 60, '#ffe08a', 110); });
   if (p.slow) run.slowUntil = Math.max(run.slowUntil||0, T + p.slow); if (p.ki) run.ki = Math.min(1, (run.ki||0) + p.ki);
@@ -1367,7 +1493,7 @@ function petSkill(d){
     for (let i=0;i<10;i++) ps.add({ x:mx + (Math.random()-0.5)*20, y:p.y - 30 - i*((p.y - c.y - 60)/10), ttl:0.45, col:rand(['#ffffff','#ffd6f2','#fff3a8']), shape:'star', delay:i*0.02 });
     ps.ring(mx, c.y + 50, '#ffd6f2', 70); ps.text(mx, c.y + 20, 'BUMP!', { scale:3, col:'#ffd6f2', ttl:1.1 }); sfx.land(); sfx.correct(6); return true; }
   if (s.id === 'heal') { if (run.lives >= maxLives()) return false; run.lives = Math.min(maxLives(), run.lives + 0.5); hop(); sfx.heart(); say('$ +1/2', '#ff6b81'); for (let i=0;i<8;i++) ps.add({ x:p.x + (Math.random()-0.5)*50, y:p.y - 20, vy:-60-Math.random()*50, ttl:1.1, col:'#ff8aa0', shape:'heart' }); updateHUD(); return true; }
-  if (s.id === 'fetch') { hop(); payCoins(s.n, p.x, p.y - 30); say('+' + s.n, '#ffd24a'); return true; }
+  if (s.id === 'fetch') { const n = econ(s.n); hop(); payCoins(n, p.x, p.y - 30); say('+' + n, '#ffd24a'); return true; }
   if (s.id === 'ki') { if ((run.ki||0) >= 1) return false; run.ki = Math.min(1, (run.ki||0) + 0.2); hop(); say('KI +20%', '#fff7a8'); sfx.combo(1); updateHUD(); return true; }
   if (s.id === 'slow') { run.slowUntil = Math.max(run.slowUntil||0, T + 2.5); hop(); say('SLOW!', '#8ff0a4'); ps.ring(p.x, p.y - 30, '#8ff0a4', 90); return true; }
   return false;
@@ -1409,6 +1535,11 @@ G.init = () => {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#gameCard').classList.contains('theatre')) $('#btnTheatre').click(); else if (mode === 'playing' || mode === 'paused') pause(); } });
   initTitlePlay();
   initExtras();
+  /* a tap of Shift on its own (not Shift+letter for capitals) uses the saved streak special */
+  let shiftAlone = false;
+  document.addEventListener('keydown', e => { if (e.key === 'Shift') { if (!e.repeat) shiftAlone = true; } else shiftAlone = false; }, true);
+  document.addEventListener('keyup', e => { if (e.key !== 'Shift') return; const go = shiftAlone; shiftAlone = false; if (go && !e.isComposing && mode === 'playing' && run && !run.over) fireSpecial(); }, true);
+  $('#btnSp').onclick = () => { fireSpecial(); input.focus(); };
   document.addEventListener('keydown', menuKeys);
   /* Space, while the answer box is empty, uses the special ability when it is charged and otherwise pauses; Space resumes */
   let spaceHeld = false; const isSpace = e => e.key === ' ' || e.code === 'Space';
@@ -1423,5 +1554,8 @@ G.init = () => {
 };
 G.layout = layout;
 G._frame = frame; G._level = n => beginLevel(n); G._state = () => ({ mode, run, hero, boss, LW, scale, U, floorY, tm });
+G._t3 = { boss:(id, powered) => { const B = BOSSES.concat(ARC_BOSSES).find(b => b.id === id); run.bossDef = B; if (run.arcade) { run.arcade.bossNow = true; if (powered) (PR.S.bossSeen || (PR.S.bossSeen = {}))[id] = 1; else if (PR.S.bossSeen) delete PR.S.bossSeen[id]; } beginLevel(run.level, true); },
+  skill:k => { const B = run.bossDef, sv = [B.skill, B.also]; B.skill = k; B.also = []; const p = run.bossPowered; run.bossPowered = false; run.skillT = 99; bossSkill(0); B.skill = sv[0]; B.also = sv[1]; run.bossPowered = p; return run.skillT === 0; },
+  ability:id => { run.ki = 1; PR.setSetting('ability', id); const ok = curAbil() === id; fireAbility(); return ok; }, all:() => BOSSES.concat(ARC_BOSSES).map(b => b.id) };   // dev / test hooks
 G._t = { special:(x1, mini) => startSpecial(hero.x, x1 ?? hero.x + 130, null, mini), perk:id => weaponPerk(JV.items.perkOfAny(JV.items.byId[id]), LW*0.6, 220), sp:() => SP, belt:() => belt, big:() => BIGFX.length };   // dev / test hooks   // dev / test hooks
 })();
